@@ -19,7 +19,7 @@ class MainDB:
         self.tr212 = Trading212Transactions(con)
 
     
-    def load_transactions(self, reg_pattern:str, brocker:str):
+    def load_transactions(self, reg_pattern:str, brocker:str, from_date:str=None, end_date:str=None):
         '''
             The statement will be generated automaticaly after the transactions were loaded, 
             and in the end it will update or create view with info from two brockers
@@ -42,6 +42,12 @@ class MainDB:
             return None
         
         if brocker == 'ibkr':
+
+            req_id = self.ibkr.request_report(from_date, end_date)
+            response_flex = self.ibkr.fetch_report(req_id)
+            
+            # save it into parquet
+            self.ibkr.xml2df(response_flex)
             self.ibkr.load_transactions(reg_pattern)
 
         elif brocker == 'trading_212':

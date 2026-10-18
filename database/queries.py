@@ -6,26 +6,28 @@ class PortfolioQueries:
     ibkr_query_trans = '''
         CREATE OR REPLACE TABLE ibkr_statement AS (
             WITH market_transactions AS (
-                SELECT * EXCLUDE(Quantity, Price, Commission),
-                    try_cast(Quantity AS DOUBLE) as quantity, 
-                    try_cast(Price AS FLOAT) as price, 
-                    try_cast(Commission AS FLOAT) as commission,
-                    "Price Currency" AS currency
+                SELECT * EXCLUDE(tradeDate, quantity, tradePrice),
+                    try_cast(tradeDate AS DATE) as trade_Date,
+                    try_cast(quantity AS DOUBLE) as shares_amount, 
+                    try_cast(tradePrice AS FLOAT) as price, 
+                    round((shares_amount * price) * 0.05, 2) as commission,
+                    shares_amount * price AS gross_amount,
+                    gross_amount + commission AS net_amount,
                 FROM ibkr_transactions 
-                WHERE "Transaction Type" IN ('Buy', 'Sell')
+                WHERE buySell IN ('BUY', 'SELL')
             ), avg_prices AS (
                 SELECT 
-                    Symbol AS ticker, 
+                    symbol AS ticker, 
                     Description AS name,
-                    round(sum(quantity ), 4) as total_shares,
-                    round(sum("Gross Amount" * -1), 4) AS total_gross,
-                    round(sum("Net Amount" * -1), 4) AS total_net,
+                    round(sum(shares_amount), 4) as total_shares,
+                    round(sum(gross_amount), 4) AS total_gross,
+                    round(sum(net_amount), 4) AS total_net,
                     round(sum(commission), 4) AS total_fees,
                     round(total_gross / total_shares, 4) AS avg_price,
                     round(total_net / total_shares, 4) AS net_avg_price,
                     currency, 
-                    first(Date)::DATE AS appearance_date, 
-                    last(Date)::DATE AS last_transaction,
+                    first(trade_Date)::DATE AS appearance_date, 
+                    last(trade_Date)::DATE AS last_transaction,
                 FROM market_transactions
                 GROUP BY ticker, name, currency
             )

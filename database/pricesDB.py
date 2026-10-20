@@ -3,6 +3,7 @@ import duckdb
 from prices.stock_prices import PricesManager
 from queries import PortfolioQueries
 
+pd.NA
 
 class PricesDB:
 
@@ -19,7 +20,12 @@ class PricesDB:
         instruments_list = []
 
         for i, row in instruments_df.iterrows():
-            instrument = (row['ticker'], row['ISIN'], row['currency'])
+            
+            # try to use conid-value, otherwise isin 
+            if pd.notnull(row['conid']):
+                instrument = (row['ticker'], row['conid'], row['currency'], 'conid')
+            else:
+                instrument = (row['ticker'], row['ISIN'], row['currency'], 'isin')
             instruments_list.append(instrument)
 
         return instruments_list

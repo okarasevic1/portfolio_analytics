@@ -38,17 +38,15 @@ class MainDB:
 
         # if it exists -> then we need to update it
         if bool_tbl:
-            print('The table already exists!')
+            print('The table already exists! Please use update function to append new transactions')
             return None
         
         if brocker == 'ibkr':
 
-            req_id = self.ibkr.request_report(from_date, end_date)
-            response_flex = self.ibkr.fetch_report(req_id)
-            
-            # save it into parquet
-            self.ibkr.xml2df(response_flex)
-            self.ibkr.load_transactions(reg_pattern)
+            if from_date and end_date:
+                self.ibkr.load_transactions('', from_date, end_date)
+            else:
+                self.ibkr.load_transactions('')
 
         elif brocker == 'trading_212':
             self.tr212.load_transactions(reg_pattern)
@@ -64,6 +62,12 @@ class MainDB:
             '''
                 Insert new transactions from the file into corresponding brocker account;
                 It automaticaly updates the current statement table with corresponding brocker
+
+                :Brockers: 
+                    ibkr - interactive brocker, 
+                    trading_212 - trading 212, 
+                    
+                    both;
             '''
             
             tbl_name = 'ibkr_transactions' if brocker == 'ibkr' else 'trading_212_transactions'
@@ -79,7 +83,7 @@ class MainDB:
 
             if bool_tbl:
                 if brocker == 'ibkr':
-                    self.ibkr.update_transactions(file_path_csv=file_path)
+                    self.ibkr.update_transactions()
         
                 elif brocker == 'trading_212':
                     self.tr212.update_transactions(csv_transaction_path=file_path)
@@ -115,11 +119,3 @@ class MainDB:
         except duckdb.CatalogException as e:
             print('No such a table;')
             raise e
-
-
-        
-
-
-
-
-

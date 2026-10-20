@@ -39,18 +39,20 @@ class PricesManager:
                 end_date = t_date
 
         tickers = []
-        isins = []
+        isins_conids = []
         currencies = []
+        id_types = []
 
         for instrument in instruments:
 
             tickers.append(instrument[0])
-            isins.append(instrument[1])
+            isins_conids.append(instrument[1])
             currencies.append(instrument[2])
+            id_types.append(instrument[3])
 
 
         prices_df = yf.download(tickers, start_date, end_date)
-        handle, missed_instruments = self.check_nulls(tickers, prices_df, isins, currencies)
+        handle, missed_instruments = self.check_nulls(tickers, prices_df, isins_conids, currencies, id_types)
         # drop columns with null values and transform it into long-table
         prices_df = prices_df.dropna(axis=1)
         prices_df_long = prices_df.stack(level=1, future_stack=True).reset_index()
@@ -71,7 +73,7 @@ class PricesManager:
         return prices_df_long
 
     
-    def check_nulls(self, tickers:list[str], prices_df:pd.DataFrame, isins:list[str], currencies:list[str]):
+    def check_nulls(self, tickers:list[str], prices_df:pd.DataFrame, isins:list[str], currencies:list[str], ids:list[str]):
         '''
             It receives the data frame with values and ticker-list. 
             And checks whether fetcher found the right symbol
@@ -81,10 +83,10 @@ class PricesManager:
 
         result_instruments = []
 
-        for ticker, isin, currency  in zip(tickers, isins, currencies):
+        for ticker, isin, currency, id_type  in zip(tickers, isins, currencies, ids):
 
             if not prices_df['Close', ticker].notna().all():
-                result_instruments.append((isin, currency))
+                result_instruments.append((isin, currency, id_type))
                 handle = True
 
         return handle, result_instruments

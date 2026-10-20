@@ -2,12 +2,18 @@ import pandas as pd
 import asyncio 
 from ib_async import *
 from datetime import datetime
+import os
+from dotenv import load_dotenv
+
 
 class IBKR:
 
     ''' 
         IBKR API Async wrapper for handling missing values
     '''
+
+    load_dotenv()
+    port = os.getenv('PAPER_PORT')
 
     def __init__(self, end_date, interval):
         self.end_date = end_date
@@ -16,18 +22,28 @@ class IBKR:
 
 
     async def connect(self):
-        await self.ib.connectAsync('127.0.0.1', port=7497, clientId=0)
+        await self.ib.connectAsync('127.0.0.1', port=self.port, clientId=0)
 
 
-    async def fetchContract(self, isin:str, currency:str) -> Contract:
+    async def fetchContract(self, isin_conid:str, currency:str, id_type:str) -> Contract:
 
-        contract = Contract(
-            secType='STK',
-            secIdType='ISIN',
-            secId=isin,
-            exchange='SMART',
-            currency=currency
-        )
+        if id_type == 'conid':
+            contract = Contract(
+                conId=isin_conid,
+                secType='STK',
+                exchange='SMART',
+                currency=currency,
+            )
+
+        if id_type == 'isin':
+            contract = Contract(
+                secType='STK',
+                secIdType='ISIN',
+                secId=isin_conid,
+                currency=currency,
+                exchange='SMART'
+            )
+
 
         details = await self.ib.reqContractDetailsAsync(contract=contract)
         contract = details[0].contract
@@ -94,9 +110,9 @@ class IBKR:
 
             tasks = [
                 task_group.create_task(
-                    self.fetchContract(isin, curr)
+                    self.fetchContract(isin_conid, curr, id_type)
                 )
-                for isin, curr in instruments
+                for isin_conid, curr, id_type in instruments
             ]
 
         result_contracts = [task.result() for task in tasks]

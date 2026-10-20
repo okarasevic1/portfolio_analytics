@@ -127,18 +127,18 @@ class PortfolioQueries:
         ), 
         ibkr_snap AS (
             SELECT 
-                tickers.ticker, NULL as ISIN, "Price Currency" AS currency
+                tickers.ticker, isin as ISIN, conid, currency
             FROM tickers 
             INNER JOIN ibkr_transactions
-                ON tickers.ticker = ibkr_transactions.Symbol 
-            WHERE ibkr_transactions."Price Currency" <> '-'
+                ON tickers.ticker = ibkr_transactions.symbol 
+            WHERE ibkr_transactions.currency <> '-'
             GROUP BY ALL
         ), 
         snap AS (
-            SELECT * FROM trading_212_snap
+            SELECT * FROM ibkr_snap 
             WHERE ISIN IS NOT NULL
             UNION ALL BY NAME 
-            SELECT * FROM ibkr_snap
+            SELECT * FROM trading_212_snap
             WHERE currency IS NOT NULL
         ) 
         SELECT * FROM snap WHERE ISIN IS NOT NULL;

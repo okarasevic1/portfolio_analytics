@@ -7,14 +7,18 @@ import os, errno
 import requests
 import xml.etree.ElementTree as ET
 import time
+from datetime import datetime, timedelta
+from dotenv import load_dotenv
 
 
 class IBKRTransactions:
 
-    REQEUST_URL = 'https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService/SendRequest'
-    FETCH_URL = 'https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService/GetStatement'
-    FLEX_TOKEN = os.environ.get('FLEX_QUERY_TOKEN')
-    QUERY_ID = os.environ.get('QUERY_ID')
+    load_dotenv()
+
+    REQEUST_URL = os.getenv('REQEUST_URL')
+    FETCH_URL = os.getenv('FETCH_URL')
+    FLEX_TOKEN = os.getenv('FLEX_QUERY_TOKEN')
+    QUERY_ID = os.getenv('QUERY_ID')
 
 
     def __init__(self, con:duckdb.DuckDBPyConnection):
@@ -84,26 +88,14 @@ class IBKRTransactions:
             response = requests.get(self.FETCH_URL, params=params, timeout=60)
             response.raise_for_status()
 
-            print(response.status_code)
-            print(response.text[:1000])
-            print(response.text[-1000:])
-
+            # if the request is not empty and was successful -> returns resulr, othwerwise retries
             if 'FlexQueryResponse' in response.text and response.status_code == 200:
-                # root = ET.fromstring(response.text)
-                
-                # status = root.findtext('.//Status')
-
-                # if status != "Success":
-                #     print(f"  Attempt {attempt + 1}: Still generating, waiting {wait_seconds}s...")
-                #     time.sleep(wait_seconds)
-                #     continue
-
                 return response.text
 
         raise TimeoutError(f"Statement not ready after {max_retries} attempts")
 
 
-    def xml2df(self, f_response:requests.Response) -> pd.DataFrame:
+    def xml2parquet(self, f_response:requests.Response, update:bool=False) -> pd.DataFrame:
 
         '''
             Step 3:
@@ -157,9 +149,34 @@ class IBKRTransactions:
 
         # concatenation of all transactions and saving it into parquet
         transactions_df = pd.concat([trades_df, cash_transactions_df], ignore_index=True)
-        transactions_df.to_parquet('/Users/okarasevic1/Documents/PortfolioAnalyzer/database/file_data/transactions_ibkr.parquet')
+
+        path = '/Users/okarasevic1/Documents/PortfolioAnalyzer/database/file_data/transactions_ibkr.parquet'
+
+        if update:
+            self.con.sql(f'''
+                WITH old_transactions AS (
+                    SELECT * FROM ibkr_transactions
+                    ORDER BY tradeDate
+                ), new_transactions AS (
+                    SELECT * FROM transactions_df
+                    ORDER BY tradeDate
+                ), all_transactions AS (
+                    SELECT * FROM old_transactions
+                    UNION ALL BY NAME 
+                    SELECT * FROM new_transactions
+                ) 
+                SELECT * FROM all_transactions ORDER BY tradeDate;
+            ''').to_parquet(path)
+
+            return path
+
+        # if it is new table -> then create a file with transactions 
+        transactions_df.to_parquet(path)
 
         print('All transactions were saved into parquet file!')
+
+        # returns the path of the parquet_file
+        return path
 
 
     def __extract_transactions(self, _file_path:str):
@@ -198,25 +215,32 @@ class IBKRTransactions:
                 raise e
 
 
-    def load_transactions(self, file_path_csv):
+    def load_transactions(self, file_path_csv, from_date:str=None, to_date:str=None):
         """
-            'ibkr' - Interactive Brockers, 
+            'ibkr' - Interactive Brockers,
         """
 
         try:
 
-            p_path = self.__extract_transactions(file_path_csv)
+            req_code = None 
+            if from_date and to_date:
+                req_code = self.request_report(from_date, to_date)
+            else: 
+                # by default the last 365 days 
+                req_code = self.request_report()
 
+            transactions_report = self.fetch_report(req_code)
+            
+            # returns the parquet path where the transactions were saved
+            p_path = self.xml2parquet(transactions_report)
+
+            # Creae 
             self.con.sql(f'''
                 CREATE OR REPLACE TABLE ibkr_transactions AS (
                     SELECT * FROM read_parquet('{p_path}')
-                    ORDER BY Date
+                    ORDER BY tradeDate
                 );
             ''')
-
-            # save all transactions into parquet
-            self.silentremove(p_path)
-            self.con.table('ibkr_transactions').to_parquet(self.parquet_storage)
 
             self.__calculate_statement()
                 
@@ -226,25 +250,48 @@ class IBKRTransactions:
             raise duckdb.InvalidInputException
 
 
-    def update_transactions(self, file_path_csv):
+    def update_transactions(self, file_path_csv=None):
+
+        '''
+            Updates transactions up to date
+        '''
 
         try: 
 
-            p_path = self.__extract_transactions(file_path_csv)
+            # select all transactions from table and then extract the last date
+            last_date = self.con.sql('''
+                SELECT last(tradeDate)::DATE as last_date FROM ibkr_transactions
+            ''').to_df()['last_date'].iloc[0]
+
+            last_date = datetime.strftime(last_date, '%Y%m%d')
+            end_date = datetime.today() - timedelta(2)
+            end_date = datetime.strftime(end_date, '%Y%m%d')
+
+            # add sleep function to avoid IBKR-Limitation in case of quick requests
+            time.sleep(2)
+
+            # request a code and then xml-report
+            ref_code = self.request_report(last_date, end_date) 
+            xml_report = self.fetch_report(ref_code)
+            p_path = self.xml2parquet(xml_report, True)
+
 
             self.con.sql(f'''
                 INSERT INTO ibkr_transactions BY NAME (
                     SELECT * FROM read_parquet('{p_path}')
                     ORDER BY Date
-                );
+                )
+                ON CONFLICT (tradeID) DO NOTHING;
             ''')
 
             # save all transactions into one file as reserve:
-            self.con.table('ibkr_transactions').to_parquet(
-                self.parquet_storage
-            )
+            # self.con.table('ibkr_transactions').to_parquet(
+            #     self.parquet_storage
+            # )
 
-            self.silentremove(p_path)
+            # self.silentremove(p_path)
+
+            # update the statement again 
             self.__calculate_statement()
                             
         except duckdb.InvalidInputException as e:

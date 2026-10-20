@@ -11,7 +11,7 @@ requires-python = ">=3.11"
 dependencies = [
     "pandas>=2.0.0",
     "numpy>=1.24.0",
-    "pyarrow>=12.0.0", # Required for reading/writing .parquet files found in your database
+    "pyarrow>=12.0.0",
 ]
 
 [project.optional-dependencies]
@@ -30,6 +30,9 @@ database_dir = "database"
 file_data_dir = "database/file_data"
 prices_dir = "prices"
 process_data_dir = "process_data"
+
+[tool.setuptools.process_data]
+src = '.env'
 
 [tool.portfolio.files]
 t212_parquet = "transactions_212.parquet"

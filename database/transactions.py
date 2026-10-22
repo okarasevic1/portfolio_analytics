@@ -1,13 +1,12 @@
 import duckdb
 import pandas as pd
 import os
-os.path.join('/Users/okarasevic1/Documents/PortfolioAnalyzer/database/')
 
-from trading_212_transactions import Trading212Transactions
-from ibkr_transactions import IBKRTransactions
+from .trading_212_transactions import Trading212Transactions
+from .ibkr_transactions import IBKRTransactions
 
-os.path.join('/Users/okarasevic1/Documents/PortfolioAnalyzer/database/extract_data/')
-from queries import PortfolioQueries
+# os.path.join('/Users/okarasevic1/Documents/PortfolioAnalyzer/database/extract_data/')
+from .queries import PortfolioQueries
 
 
 

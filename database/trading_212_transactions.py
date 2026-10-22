@@ -1,9 +1,9 @@
 import pandas as pd
 import numpy as np
 import duckdb
-from helpers.convert_currency import ConvertCurrncies
-from queries import PortfolioQueries
-from helpers.load_store import LoadStoreData
+from .helpers.convert_currency import ConvertCurrncies
+from .queries import PortfolioQueries
+from .helpers.load_store import LoadStoreData
 import os
 import errno
 

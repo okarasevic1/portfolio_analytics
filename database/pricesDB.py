@@ -1,7 +1,7 @@
 import pandas as pd
 import duckdb 
 from prices.stock_prices import PricesManager
-from queries import PortfolioQueries
+from .queries import PortfolioQueries
 
 pd.NA
 

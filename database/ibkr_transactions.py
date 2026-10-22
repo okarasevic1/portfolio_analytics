@@ -1,8 +1,8 @@
 import pandas as pd
 import numpy as np
 import duckdb
-from queries import PortfolioQueries
-from helpers.load_store import LoadStoreData
+from .queries import PortfolioQueries
+from .helpers.load_store import LoadStoreData
 import os, errno
 import requests
 import xml.etree.ElementTree as ET
@@ -238,8 +238,14 @@ class IBKRTransactions:
             self.con.sql(f'''
                 CREATE OR REPLACE TABLE ibkr_transactions AS (
                     SELECT * FROM read_parquet('{p_path}')
+                    WHERE transactionID IS NULL
                     ORDER BY tradeDate
                 );
+            ''')
+
+            self.con.sql('''
+                ALTER TABLE ibkr_transactions
+                ADD PRIMARY KEY(tradeID);
             ''')
 
             self.__calculate_statement()
@@ -277,11 +283,10 @@ class IBKRTransactions:
 
 
             self.con.sql(f'''
-                INSERT INTO ibkr_transactions BY NAME (
+                INSERT OR IGNORE INTO ibkr_transactions BY NAME (
                     SELECT * FROM read_parquet('{p_path}')
-                    ORDER BY Date
-                )
-                ON CONFLICT (tradeID) DO NOTHING;
+                    ORDER BY tradeDate
+                );
             ''')
 
             # save all transactions into one file as reserve:

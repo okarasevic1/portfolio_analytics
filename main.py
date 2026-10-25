@@ -52,7 +52,7 @@ with duckdb.connect(database=db_name) as connector:
     instruments = prices_manager.quotesStatement()
 
     # load prices into
-    prices_df = prices_manager.loadPrices(instruments, '2019-01-01', '2026-10-01')
+    prices_df = prices_manager.loadPrices(instruments, '2019-01-01', '2020-01-01')
     prices_manager.history2table(prices_df)
 
     connector.sql('SELECT * FROM portfolio_statement;').show()

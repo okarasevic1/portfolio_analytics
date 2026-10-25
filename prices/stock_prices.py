@@ -58,10 +58,7 @@ class PricesManager:
         prices_df_long = prices_df.stack(level=1, future_stack=True).reset_index()
 
         if handle:
-            # calculate the interval for ibkr
-            interval = datetime.fromisoformat(end_date) - datetime.fromisoformat(start_date)
-            interval = interval.days
-            handled_df = self.handle_missing_equities(missed_instruments, end_date, interval)
+            handled_df = self.handle_missing_equities(missed_instruments, end_date, start_date)
 
             prices_df_long = pd.concat([prices_df_long, handled_df]).reset_index()
             prices_df_long = prices_df_long.drop(['index'], axis=1)
@@ -92,9 +89,9 @@ class PricesManager:
         return handle, result_instruments
 
 
-    def handle_missing_equities(self, instruments:list, end_date, interval):
+    def handle_missing_equities(self, instruments:list, end_date, start_date):
 
-        ib = IBKR(end_date, interval)
+        ib = IBKR(end_date, start_date)
 
         try:
             handled_prices_df = asyncio.run(ib.fetchMany(instruments))

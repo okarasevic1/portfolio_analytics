@@ -67,10 +67,7 @@ class IBKR:
         return contract, start_date
 
 
-    def downloadBulkPrices(self, contracts:list[Contract], start_date):
-
-        if not self.ib.isConnected():
-            self.connect()
+    def downloadBulkPrices(self, contracts:list[tuple], start_date):
 
         # calculate the interval for history request
         strf_aval_d = datetime.strftime(start_date, format='%Y-%m-%d')
@@ -86,18 +83,41 @@ class IBKR:
 
             end_date_iter = start_date + timedelta(365)
             interval = (end_date_dt - start_date).days
-            num_iter = int(np.ceil(interval / 365))
+            # num_iter = int(np.ceil(interval / 365))
 
-            for contract in contracts:
+            for contract_det in contracts:
 
-                print(f'Start downloading prices for {contract}')
+                contract = Contract(
+                    conId=contract_det[0], secType='STK', 
+                    exchange='SMART', currency=contract_det[1],) \
+                    if contract_det[2] == 'conid' \
+                    else Contract(
+                            secType='STK', secIdType='ISIN', secId=contract_det[0],
+                            currency=contract_det[1], exchange='SMART'
+                        )
+
+                contracts_requests = self.ib.reqContractDetails(contract)
+                contract = contracts_requests[0].contract
+                contract_available_date = self.ib.reqHeadTimeStamp(contract, whatToShow='TRADES', useRTH=False, formatDate=1)
+                c_start_date = start_date
+
+                if c_start_date < contract_available_date:
+                    # update inteval and return with function, get only bussiness days
+                    c_start_date = contract_available_date
+                    end_date_iter = contract_available_date + timedelta(365)
+
+                intrv = (end_date_dt - c_start_date).days
+                num_iter = int(np.ceil(intrv / 365))
+
+                self.ib.sleep(0.5)
+
                 contract_history_df = pd.DataFrame()
 
                 for n in range(num_iter):
 
-                    # if end_date_iter < contract_available_date:
-                    #     end_date_iter = end_date_iter + timedelta(365)
-                    #     continue
+                    if end_date_iter < contract_available_date:
+                        end_date_iter = end_date_iter + timedelta(365)
+                        continue
 
                     if end_date_iter > end_date_dt:
                         end_date_iter = end_date_dt
@@ -113,7 +133,7 @@ class IBKR:
                         useRTH=False,
                         whatToShow='TRADES', timeout=10
                     )
-                    self.ib.sleep(1)
+                    self.ib.sleep(0.5)
 
                     temp_df = util.df(bars)
                     contract_history_df = pd.concat([contract_history_df, temp_df], ignore_index=True)
@@ -126,7 +146,7 @@ class IBKR:
                 end_date_iter = start_date + timedelta(365)
                 print('Prices retrieved successfuly!')
 
-                self.ib.sleep(5)
+                self.ib.sleep(2)
 
             prices_df['date'] = pd.to_datetime(prices_df['date'])
 
@@ -196,42 +216,18 @@ try:
     ib.ib.connect("127.0.0.1", 7497, clientId=21)
     ib.ib.sleep(1)
 
-    contract1 = Contract(
-        conId='199169591',
-        symbol='PYPL',
-        exchange='SMART',
-        currency='USD',
-        secType='STK'
-    )
+    contracts = [
+        ('505002183', 'USD', 'conid'),
+        ('199169591', 'USD', 'conid'),
+        ('3691937', 'USD', 'conid'),
+        ('NO0011202772', 'EUR', 'isin'),
+        ('271826693', 'USD', 'conid'),
+        ('IE00BD4TXV59', 'EUR', 'isin'),
+        ('IE00BJ5JP105', 'EUR', 'isin'),
+        ('US91324P1021', 'USD', 'isin')
+    ]
 
-    contract2 = Contract(
-        conId='271826693',
-        symbol='FUSD',
-        exchange='SMART',
-        currency='USD',
-        secType='STK'
-    )
-
-    contract3 = Contract(
-        conId='505002183',
-        symbol='DUOL',
-        exchange='SMART',
-        currency='USD',
-        secType='STK'
-    )
-
-    contract4 = Contract(
-        secIdType='ISIN',
-        secId='IE00BJ5JP766',
-        symbol='WMTS',
-        exchange='SMART',
-        currency='USD',
-        secType='STK'
-    )
-
-    contracts = [contract1, contract2, contract3, contract4]
-
-    prices_df = ib.downloadBulkPrices(contracts, datetime(2023, 1, 1))
+    prices_df = ib.downloadBulkPrices(contracts, datetime(2019, 1, 1))
     print('Done!')
 
 finally:

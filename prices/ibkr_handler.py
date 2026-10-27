@@ -1,6 +1,5 @@
 import pandas as pd
 import numpy as np
-import asyncio 
 from ib_async import *
 from datetime import datetime, timedelta
 import os
@@ -17,37 +16,33 @@ class IBKR:
     port = os.getenv('PAPER_PORT')
 
     def __init__(self, end_date, start_date):
-        self.end_date = end_date
-        self.start_date = start_date # interval by default if available
+        self.end_date = datetime.fromisoformat(end_date)
+        self.start_date = datetime.fromisoformat(start_date) 
         self.ib = IB()
 
 
-    async def connect(self):
-        await self.ib.connectAsync('127.0.0.1', port=self.port, clientId=21)
+    def connect(self):
+        try:
+            self.ib.connect('127.0.0.1', port=self.port, clientId=21)
+            self.ib.sleep(1)
+        except ConnectionError as e:
+            raise ConnectionError('Open TWS or check connection with server')
 
 
-    async def fetchContract(self, isin_conid:str, currency:str, id_type:str) -> Contract:
+    def fetchContract(self, isin_conid:str, currency:str, id_type:str) -> Contract:
 
-        if id_type == 'conid':
-            contract = Contract(
-                conId=isin_conid,
-                secType='STK',
-                exchange='SMART',
-                currency=currency,
-            )
-
-        if id_type == 'isin':
-            contract = Contract(
-                secType='STK',
-                secIdType='ISIN',
-                secId=isin_conid,
-                currency=currency,
-                exchange='SMART'
-            )
+        contract = Contract(
+            conId=isin_conid, secType='STK', exchange='SMART', currency=currency
+        ) if id_type == 'conid' \
+        else Contract(
+            secType='STK', secIdType='ISIN', secId=isin_conid,
+            currency=currency, exchange='SMART'
+        )
 
 
-        details = await self.ib.reqContractDetailsAsync(contract=contract)
+        details = self.ib.reqContractDetails(contract=contract)
         contract = details[0].contract
+        self.ib.sleep(0.2)
 
         print(
             f"Symbol: {contract.symbol}, "
@@ -57,8 +52,8 @@ class IBKR:
         )
 
         # check maximum available data range:
-        start_date = datetime.fromisoformat(self.start_date)
-        available_d = await self.ib.reqHeadTimeStampAsync(contract, whatToShow='TRADES', useRTH=False, formatDate=1)
+        start_date = self.start_date
+        available_d = self.ib.reqHeadTimeStamp(contract, whatToShow='TRADES', useRTH=False, formatDate=1)
 
         if start_date < available_d:
             # update inteval and return with function, get only bussiness days
@@ -67,133 +62,100 @@ class IBKR:
         return contract, start_date
 
 
-    def downloadBulkPrices(self, contracts:list[tuple], start_date):
+    def downloadBulkPrices(self, contracts:list[tuple]):
 
-        # calculate the interval for history request
-        strf_aval_d = datetime.strftime(start_date, format='%Y-%m-%d')
-        interval = int(np.busday_count(strf_aval_d, self.end_date)) - 1
+        # check connection
+        if not self.ib.isConnected():
+            try:
+                self.connect()
+                self.ib.sleep(1)
+            except ConnectionError as e:
+                raise ConnectionError('Open TWS or check connection with server')
 
-        # ib_date = self.ibkr_date_format(self.end_date)
 
-        # break downloads into parts 
-        if interval > 365:
+        prices_df = pd.DataFrame()
 
-            end_date_dt = datetime.strptime(self.end_date, '%Y-%m-%d')
-            prices_df = pd.DataFrame()
+        end_date_iter = self.start_date + timedelta(365)
 
-            end_date_iter = start_date + timedelta(365)
-            interval = (end_date_dt - start_date).days
-            # num_iter = int(np.ceil(interval / 365))
+        for contract_det in contracts:
 
-            for contract_det in contracts:
+            contract, c_start_date = self.fetchContract(
+                contract_det[0], 
+                contract_det[1], 
+                contract_det[2]
+            )
+            self.ib.sleep(0.2)
 
-                contract = Contract(
-                    conId=contract_det[0], secType='STK', 
-                    exchange='SMART', currency=contract_det[1],) \
-                    if contract_det[2] == 'conid' \
-                    else Contract(
-                            secType='STK', secIdType='ISIN', secId=contract_det[0],
-                            currency=contract_det[1], exchange='SMART'
-                        )
+            if c_start_date > self.start_date:
+                # update inteval and return with function, get only bussiness days
+                end_date_iter = c_start_date + timedelta(365)
 
-                contracts_requests = self.ib.reqContractDetails(contract)
-                contract = contracts_requests[0].contract
-                contract_available_date = self.ib.reqHeadTimeStamp(contract, whatToShow='TRADES', useRTH=False, formatDate=1)
-                c_start_date = start_date
+            intrv = (self.end_date - c_start_date).days
+            num_iter = int(np.ceil(intrv / 365))
 
-                if c_start_date < contract_available_date:
-                    # update inteval and return with function, get only bussiness days
-                    c_start_date = contract_available_date
-                    end_date_iter = contract_available_date + timedelta(365)
+            contract_history_df = pd.DataFrame()
 
-                intrv = (end_date_dt - c_start_date).days
-                num_iter = int(np.ceil(intrv / 365))
+            # break downloads into parts 
+            for n in range(num_iter):
 
+                if end_date_iter > self.end_date:
+                    end_date_iter = self.end_date
+
+                new_end_d = datetime.strftime(end_date_iter, '%Y-%m-%d')
+                end_ib_date = self.ibkr_date_format(new_end_d)
+
+                bars = self.ib.reqHistoricalData(
+                    contract=contract, 
+                    endDateTime=end_ib_date,
+                    durationStr='1 Y',
+                    barSizeSetting='1 day',
+                    useRTH=False,
+                    whatToShow='TRADES', 
+                    timeout=10
+                )
                 self.ib.sleep(0.5)
 
-                contract_history_df = pd.DataFrame()
-
-                for n in range(num_iter):
-
-                    if end_date_iter < contract_available_date:
-                        end_date_iter = end_date_iter + timedelta(365)
-                        continue
-
-                    if end_date_iter > end_date_dt:
-                        end_date_iter = end_date_dt
-
-                    new_end_d = datetime.strftime(end_date_iter, '%Y-%m-%d')
-                    end_ib_date = self.ibkr_date_format(new_end_d)
-
-                    bars = self.ib.reqHistoricalData(
-                        contract=contract, 
-                        endDateTime=end_ib_date,
-                        durationStr='1 Y',
-                        barSizeSetting='1 day',
-                        useRTH=False,
-                        whatToShow='TRADES', timeout=10
-                    )
-                    self.ib.sleep(0.5)
-
-                    temp_df = util.df(bars)
-                    contract_history_df = pd.concat([contract_history_df, temp_df], ignore_index=True)
-
-                    end_date_iter = end_date_iter + timedelta(365)
+                iter_history_df = util.df(bars)
+                contract_history_df = pd.concat([contract_history_df, iter_history_df], ignore_index=True)
+                print(f'{n}: Prices for {end_date_iter} have been fetched')
+                end_date_iter = end_date_iter + timedelta(365)
 
 
-                contract_history_df['Ticker'] = contract.symbol
-                prices_df = pd.concat([prices_df, contract_history_df], ignore_index=True)
-                end_date_iter = start_date + timedelta(365)
-                print('Prices retrieved successfuly!')
+            contract_history_df['Ticker'] = contract.symbol
+            prices_df = pd.concat([prices_df, contract_history_df], ignore_index=True)
 
-                self.ib.sleep(2)
+            end_date_iter = self.start_date + timedelta(365)
+            print('Prices retrieved successfuly!')
 
-            prices_df['date'] = pd.to_datetime(prices_df['date'])
+            self.ib.sleep(2)
 
-            return prices_df
+        prices_df = self.preproccess_df(prices_df)
 
-        # prices_df = util.df(bars)
-        # prices_df['Ticker'] = contract.symbol
-
-        # # preprocess dataframe for future concatenation
-        # prices_df = prices_df.drop(['barCount', 'average'], axis=1)
-
-        # prices_df = prices_df.rename({
-        #         'date':'Date',
-        #         'open':'Open',
-        #         'high':'High',
-        #         'low':'Low',
-        #         'close':'Close',
-        #         'volume':'Volume'
-        #     }, axis=1
-        # )
-
-        return prices_df 
+        return prices_df
 
 
-    async def fetchMany(self, instruments:list):
-        '''
-            Fetch async contracts and their prices
-        '''
+    def preproccess_df(self, prices_df:pd.DataFrame):
 
-        try:
-            await self.connect()
-        except ConnectionError:
-            raise ConnectionError('Open TWS or try to connect again')
+        prep_prices_df = prices_df.copy()
+        prep_prices_df = prep_prices_df.rename(columns={
+            'date':'Date',
+            'open':'Open',
+            'high':'High',
+            'low':'Low',
+            'close':'Close',
+            'volume':'Volume'
+        })
+
+        prep_prices_df['Date'] = pd.to_datetime(prep_prices_df['Date'])
+        prep_prices_df = prep_prices_df.drop(['average', 'barCount'], axis=1)
+        prep_prices_df = prep_prices_df.reset_index(drop=True)
+        prep_prices_df = prep_prices_df.sort_values(['Date', 'Ticker'])
+
+
+        return prep_prices_df
         
-        # request Contact Details by ISIN
-        async with asyncio.TaskGroup() as task_group:
 
-            tasks = [
-                task_group.create_task(
-                    self.fetchContract(isin_conid, curr, id_type)
-                )
-                for isin_conid, curr, id_type in instruments
-            ]
 
-        result_contracts = [task.result() for task in tasks]
-
-        return result_contracts
 
 
     def ibkr_date_format(self, date:str):
@@ -204,31 +166,3 @@ class IBKR:
     def disconect(self):
         t = self.ib.disconnect()
         print(t)
-
-
-
-
-ib = IBKR('2026-10-01', '2020-01-01')
-
-
-
-try: 
-    ib.ib.connect("127.0.0.1", 7497, clientId=21)
-    ib.ib.sleep(1)
-
-    contracts = [
-        ('505002183', 'USD', 'conid'),
-        ('199169591', 'USD', 'conid'),
-        ('3691937', 'USD', 'conid'),
-        ('NO0011202772', 'EUR', 'isin'),
-        ('271826693', 'USD', 'conid'),
-        ('IE00BD4TXV59', 'EUR', 'isin'),
-        ('IE00BJ5JP105', 'EUR', 'isin'),
-        ('US91324P1021', 'USD', 'isin')
-    ]
-
-    prices_df = ib.downloadBulkPrices(contracts, datetime(2019, 1, 1))
-    print('Done!')
-
-finally:
-    ib.disconect()

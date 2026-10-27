@@ -1,9 +1,7 @@
 import pandas as pd 
-import numpy as np
 import yfinance as yf 
 from datetime import datetime, timedelta
 from .ibkr_handler import IBKR
-import asyncio
 
 
 class PricesManager:
@@ -22,6 +20,7 @@ class PricesManager:
                 dataframe (time-series data); the method returns daily prices of stocks for given time.
                 The dataFrame will be returned as long-table inseted of wide-table. (Unpivoted/melted) 
         '''
+
         # calculate the start_date and end_date if it wasn't given directly
         t_date = datetime.today()
 
@@ -39,40 +38,30 @@ class PricesManager:
                 end_date = t_date
 
         tickers = []
-        isins_conids = []
-        currencies = []
-        id_types = []
-
+        
         for instrument in instruments:
-
             tickers.append(instrument[0])
-            isins_conids.append(instrument[1])
-            currencies.append(instrument[2])
-            id_types.append(instrument[3])
-
 
         prices_df = yf.download(tickers, start_date, end_date)
-        handle, missed_instruments = self.check_nulls(tickers, prices_df, isins_conids, currencies, id_types)
+        handle, missed_instruments = self.check_nulls(instruments, prices_df)
         # drop columns with null values and transform it into long-table
         prices_df = prices_df.dropna(axis=1)
         prices_df_long = prices_df.stack(level=1, future_stack=True).reset_index()
 
         if handle:
             handled_df = self.handle_missing_equities(missed_instruments, end_date, start_date)
-
-            prices_df_long = pd.concat([prices_df_long, handled_df]).reset_index()
-            prices_df_long = prices_df_long.drop(['index'], axis=1)
+            prices_df_long = pd.concat([prices_df_long, handled_df], ignore_index=True).reset_index()
 
         # preprocess data before DB
         prices_df_long['Date'] = pd.to_datetime(prices_df_long['Date']).dt.date
-        prices_df_long = prices_df_long.sort_values(by='Date', ascending=False)
+        prices_df_long = prices_df_long.sort_values(by=['Date', 'Ticker'], ascending=True)
 
         return prices_df_long
 
     
-    def check_nulls(self, tickers:list[str], prices_df:pd.DataFrame, isins:list[str], currencies:list[str], ids:list[str]):
+    def check_nulls(self, instruments:list, prices_df:pd.DataFrame):
         '''
-            It receives the data frame with values and ticker-list. 
+            Receives the data frame with values and ticker-list. 
             And checks whether fetcher found the right symbol
         '''
 
@@ -80,10 +69,10 @@ class PricesManager:
 
         result_instruments = []
 
-        for ticker, isin, currency, id_type  in zip(tickers, isins, currencies, ids):
+        for instrument  in instruments:
 
-            if not prices_df['Close', ticker].notna().all():
-                result_instruments.append((isin, currency, id_type))
+            if not prices_df['Close', instrument[0]].notna().all():
+                result_instruments.append((instrument[1], instrument[2], instrument[3]))
                 handle = True
 
         return handle, result_instruments
@@ -94,8 +83,11 @@ class PricesManager:
         ib = IBKR(end_date, start_date)
 
         try:
-            handled_prices_df = asyncio.run(ib.fetchMany(instruments))
+            handled_prices_df = ib.downloadBulkPrices(contracts=instruments)
+            ib.disconect()
+
             return handled_prices_df
+        
         except Exception as e:
             print(e)
             raise e    

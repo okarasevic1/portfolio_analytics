@@ -6,57 +6,60 @@ from database.pricesDB import PricesDB
 
 load_dotenv()
 
-db_name = os.getenv('DATABASE')
 
-with duckdb.connect(database=db_name) as connector:
+def main_fn_db():
+     
+    db_name = os.getenv('DATABASE')
 
-    transactions_manager = MainDB(con=connector)
-    prices_manager = PricesDB(con=connector)
+    with duckdb.connect(database=db_name) as connector:
 
-    # load transactions into database from TRADING 212 brocker and Creates table
-    transactions_212_exists:bool = connector.sql('''
-        SELECT EXISTS (
-            SELECT 1 
-            FROM information_schema.tables
-            WHERE table_name = 'trading_212_transactions'
-        ) as exist;  
-    ''').to_df()['exist'].iloc[0]
+        transactions_manager = MainDB(con=connector)
+        prices_manager = PricesDB(con=connector)
 
-    if not transactions_212_exists:
-        csv_212_pattern = '/Users/okarasevic1/Documents/PortfolioAnalyzer/database/file_data/transactions_212_2.csv'
-        transactions_manager.load_transactions(csv_212_pattern, 'trading_212')
-        transactions_212_exists = True
+        # load transactions into database from TRADING 212 brocker and Creates table
+        transactions_212_exists:bool = connector.sql('''
+            SELECT EXISTS (
+                SELECT 1 
+                FROM information_schema.tables
+                WHERE table_name = 'trading_212_transactions'
+            ) as exist;  
+        ''').to_df()['exist'].iloc[0]
 
-    elif transactions_212_exists:
-        print('The Table already exists. Please use update method to append new transactions')
+        if not transactions_212_exists:
+            csv_212_pattern = '/Users/okarasevic1/Documents/PortfolioAnalyzer/database/file_data/transactions_212_2.csv'
+            transactions_manager.load_transactions(csv_212_pattern, 'trading_212')
+            transactions_212_exists = True
 
-    # load transactions into database from TRADING 212 brocker and Creates table
-    transactions_ibkr_exists:bool = connector.sql('''
-        SELECT EXISTS (
-            SELECT 1 
-            FROM information_schema.tables
-            WHERE table_name = 'ibkr_transactions'
-        ) as exist;  
-    ''').to_df()['exist'].iloc[0]
-
-    if not transactions_ibkr_exists:
-        transactions_manager.load_transactions('', brocker='ibkr', from_date='20250701', end_date='20251231')
-        transactions_ibkr_exists = True
-
-    elif transactions_ibkr_exists:
+        elif transactions_212_exists:
             print('The Table already exists. Please use update method to append new transactions')
 
+        # load transactions into database from TRADING 212 brocker and Creates table
+        transactions_ibkr_exists:bool = connector.sql('''
+            SELECT EXISTS (
+                SELECT 1 
+                FROM information_schema.tables
+                WHERE table_name = 'ibkr_transactions'
+            ) as exist;  
+        ''').to_df()['exist'].iloc[0]
 
-    # calculate statement from Both portfolios and get snapshot for quotes 
-    transactions_manager.create_statements_views()
-    instruments = prices_manager.quotesStatement()
+        if not transactions_ibkr_exists:
+            transactions_manager.load_transactions('', brocker='ibkr', from_date='20250701', end_date='20251231')
+            transactions_ibkr_exists = True
 
-    # load prices into
-    prices_df = prices_manager.loadPrices(instruments, '2019-01-01', '2020-01-01')
-    prices_manager.history2table(prices_df)
+        elif transactions_ibkr_exists:
+                print('The Table already exists. Please use update method to append new transactions')
 
-    connector.sql('SELECT * FROM portfolio_statement;').show()
-    connector.sql('SELECT * FROM history LIMIT 5').show()
+
+        # calculate statement from Both portfolios and get snapshot for quotes 
+        transactions_manager.create_statements_views()
+        instruments = prices_manager.quotesStatement()
+
+        # load prices into
+        prices_df = prices_manager.loadPrices(instruments, '2019-01-01', '2026-10-01')
+        prices_manager.history2table(prices_df)
+
+        connector.sql('SELECT * FROM portfolio_statement;').show()
+        connector.sql('SELECT * FROM history LIMIT 5').show()
 
 
     

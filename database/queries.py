@@ -143,3 +143,85 @@ class PortfolioQueries:
         ) 
         SELECT * FROM snap WHERE ISIN IS NOT NULL;
     '''
+
+
+    year_vol = '''
+        WITH m_dt_tbl AS (
+            SELECT *, max(Date) OVER () AS max_dt
+            FROM history
+        ), y_data AS (
+            SELECT *, 
+                lag("Close") OVER (PARTITION BY Ticker ORDER BY Date) as prev_close
+            FROM m_dt_tbl
+            WHERE Date BETWEEN max_dt - INTERVAL 1 YEAR 
+                AND max_dt
+        ), dret_tbl AS (
+            SELECT *,
+                ln("Close"/prev_close) AS d_ret
+            FROM y_data
+        ), stdv_tbl AS (
+            SELECT 
+                *,
+                stddev_pop(d_ret) OVER (PARTITION BY Ticker ORDER By Date) as ticker_stdv
+            FROM dret_tbl
+        ) SELECT * FROM stdv_tbl;
+    '''
+
+    def daily_returns(self, bench_symbol:str, from_dt:str, to_dt:str):
+
+        query = f'''
+            WITH prev_close_tbl AS (
+                SELECT *, 
+                    lag("Close") OVER (ORDER BY DATE) as prev_close
+                FROM history
+                WHERE Ticker = '{bench_symbol}'
+                    AND Date BETWEEN '{from_dt}'::DATE AND '{to_dt}'::DATE
+                ORDER BY Date
+            ), d_rets AS (
+                SELECT *,
+                    ln("Close"/prev_close) AS d_ret
+                FROM prev_close_tbl
+            ) SELECT *,
+                sum(d_ret) OVER (ORDER BY Date ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) * 100 as cum_sum_pct_b
+            FROM d_rets;
+        '''
+
+        portfolio_returns = f'''
+            WITH comb_tbl AS (
+                SELECT history.*, port.weight, port.total_shares_g
+                FROM history
+                JOIN portfolio_statement AS port
+                    ON history.Ticker = port.l_ticker
+                WHERE Date BETWEEN '{from_dt}'::DATE AND '{to_dt}'::DATE
+            ), value_stk AS (
+                SELECT *,
+                    "Close" * total_shares_g AS stk_value
+                FROM comb_tbl
+                ORDER BY DAte, Ticker
+            ), portfolio_history AS (
+                SELECT Date,
+                    sum(stk_value) portfolio_value
+                FROM value_stk GROUP BY Date
+            ), portfolio_ret AS (
+                SELECT *,
+                    lag(portfolio_value) OVER (ORDER BY DATE) as prev_day 
+                FROM portfolio_history
+            ), portfolio_d_ret AS (
+                SELECT *,
+                    ln(portfolio_value/prev_day)AS d_ret
+                FROM portfolio_ret
+            ), norm_ret AS (
+                SELECT * EXCLUDE(d_ret),
+                    fill(d_ret) OVER (ORDER BY Date) as d_ret
+                FROM(
+                    SELECT * EXCLUDE(d_ret),
+                        if(d_ret NOT BETWEEN -0.1 AND 0.1, NULL, d_ret) as d_ret
+                    FROM portfolio_d_ret
+                )
+            ) 
+            SELECT *,
+                sum(d_ret) OVER (ORDER BY Date ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) * 100 as cum_sum_pct
+            FROM norm_ret;
+            '''
+
+        return query, portfolio_returns

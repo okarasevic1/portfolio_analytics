@@ -28,6 +28,12 @@ class PricesDB:
                 instrument = (row['ticker'], row['ISIN'], row['currency'], 'isin')
             instruments_list.append(instrument)
 
+        # add benchmarks:
+        instruments_list.append('SPY', 'US78462F1030', 'USD', 'isin')
+        instruments_list.append('QQQ', 'US46090E1038', 'USD', 'isin')
+        instruments_list.append('^DJI', 'US2605661048', 'USD', 'isin')
+        instruments_list.append('DAX', 'DE0008469008', 'USD', 'isin')
+
         return instruments_list
 
 

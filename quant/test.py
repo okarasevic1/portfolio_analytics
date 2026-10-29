@@ -6,8 +6,6 @@ from datetime import datetime, timedelta
 end = datetime.today()
 start = end - timedelta(days=(365*5))
 
-# Завантажуємо дані для обох тікерів одночасно
-# yfinance поверне зручну таблицю, де колонками будуть 'GOOG' та 'QQQ'
 data = yf.download(['FISV', '^GSPC'], start=start, end=end)['Close']
 
 # --- РОЗРАХУНОК ЩОДЕННОЇ БЕТИ ---

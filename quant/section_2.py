@@ -1,12 +1,17 @@
 import numpy as np
 import pandas as pd
-import yfinance as yf
 import matplotlib.pyplot as plt
-from datetime import datetime, timedelta
-from curl_cffi import requests
+import duckdb
 
-plt.rcParams.update({'font.size': 10})
-plt.rcParams.update({'xtick.labelsize': 8})
+class Volatility: 
+
+    def __init__(self, connector:duckdb.DuckDBPyConnection):
+        self.con = connector
+
+
+    def select_year_data(self):
+        pass
+
 
 def annualized_volatility(history_prices_path, portfolio_path, benchmark):
 

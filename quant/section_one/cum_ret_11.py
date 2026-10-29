@@ -4,6 +4,11 @@ import matplotlib.pyplot as plt
 
 plt.style.use('fivethirtyeight')
 
+class QuantAnalyze:
+
+    def __init__(self, history):
+        pass
+
 def cumulative_return(history_prices_path, portfolio_history_path, benchmark, days=252): 
 
     history_prices = pd.read_csv(history_prices_path)

@@ -3,6 +3,7 @@ import os
 from dotenv import load_dotenv
 from database.transactions import MainDB
 from database.pricesDB import PricesDB
+from quant.cum_ret_11 import QuantAnalysis
 
 load_dotenv()
 
@@ -62,6 +63,20 @@ def main_fn_db():
         connector.sql('SELECT * FROM history LIMIT 5').show()
 
 
-    
+
+if __name__ == '__main__':
+
+    # main_fn_db()
+
+    db_name = os.getenv('DATABASE')
+
+    # analyze the portfolio return and visualize it
+    with duckdb.connect(db_name) as connector_db: 
+        quant1 = QuantAnalysis(connector_db, '2025-01-01', '2026-10-01', benchmark='AMZN')
+        
+        b1, p1 = quant1.portfolio_daily_returns()
+        quant1.visualize(b1, p1)
+        connector_db.close()
+
 
     

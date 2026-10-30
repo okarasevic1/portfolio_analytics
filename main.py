@@ -4,6 +4,7 @@ from dotenv import load_dotenv
 from database.transactions import MainDB
 from database.pricesDB import PricesDB
 from quant.cum_ret_11 import QuantAnalysis
+from quant.section_2 import Volatility
 
 load_dotenv()
 
@@ -78,5 +79,12 @@ if __name__ == '__main__':
         quant1.visualize(b1, p1)
         connector_db.close()
 
+    with duckdb.connect(db_name) as connctror_db:
+
+        quant_2 = Volatility(connector=connctror_db)
+        quant_2.year_volatility()
+        quant_2.drawdown_exposure()
+        
+        connctror_db.close()
 
     

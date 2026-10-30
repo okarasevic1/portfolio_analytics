@@ -2,65 +2,82 @@ import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 import duckdb
+from database.queries import PortfolioQueries
 
 class Volatility: 
 
     def __init__(self, connector:duckdb.DuckDBPyConnection):
         self.con = connector
+        self.queries = PortfolioQueries()
 
 
-    def select_year_data(self):
-        pass
+    def year_volatility(self):
+
+        year_vol_df = self.con.sql(self.queries.year_vol).to_df()
+
+        figure = plt.figure(figsize=(14, 8))
+        figure.clear()
+
+        mean = year_vol_df['annual_vol'].mean()
+        median = year_vol_df['annual_vol'].median()
+
+        plt.bar(year_vol_df['Ticker'].values, year_vol_df['annual_vol'], color='#74c0fc', edgecolor='black', width=0.8)
+        plt.axhline(y=median, color='orange', lw=1, linestyle='--', label='Median of annual volatility')
+        plt.axhline(y=mean, color='red', lw=1, linestyle='--', label='Mean of annual volatility')
+
+        plt.legend()
+        plt.title('Annulized Volatility')
+        plt.xlabel('Ticker')
+        plt.xticks(range(0, year_vol_df.shape[0]), year_vol_df['Ticker'].values, rotation=90)
+        plt.ylabel('1Y Vol in %')
+
+        plt.grid(True, axis='y')
+        plt.tight_layout()
+        plt.show()
 
 
-def annualized_volatility(history_prices_path, portfolio_path, benchmark):
+    def drawdown_exposure(self):
 
-    # Load dataFrame of prices 
-    history_prices = pd.read_csv(history_prices_path)
-    history_prices['Date'] = pd.to_datetime(history_prices['Date'])
-    history_prices = history_prices.set_index('Date')
+        # calculate the max drawdown for each ticker including portfolio history
+        max_dd_df = self.con.sql(self.queries.max_dd).to_df()
 
-    # Get only last year 
-    last_1y = history_prices.tail(252)
-    last_1y.ffill()
+        # Top 5 most stable quotes
+        top_5 = max_dd_df.nlargest(5, 'mdd_pct')
 
-    # returns of each stock
-    df_returns = last_1y.pct_change().dropna()
+        fig, (ax_bar, ax_table) = plt.subplots(
+            2, 1,
+            figsize=(14, 9),
+            gridspec_kw={'height_ratios': [2, 3]}
+        )
 
-    # load portfolio to get Tickers 
-    portfolio = pd.read_csv(portfolio_path, index_col='Ticker')
-    tickers = portfolio.index.values.tolist()
+        # 1. Bar chart
+        ax_bar.barh(top_5['Ticker'], top_5['mdd_pct'])
+        ax_bar.set_title('Top 5 Most Stable Quotes')
+        ax_bar.set_xlabel('Maximum Drawdown (%)')
+        ax_bar.invert_yaxis()
 
-    # Calculate the Stardard Devaition and Annuilized Volatility for each stock
-    daily_std = df_returns[tickers].std()
-    annualized_volatility = (daily_std * np.sqrt(252)) * 100
-    
-    # update DataFrame 
-    portfolio_modified = portfolio.copy()
-    portfolio_modified['Volatility (1y)'] = annualized_volatility
+        # 2. Table
+        cell_vals = max_dd_df[['max_drawdown', 'mdd_pct']].round(2).to_numpy()
+        row_text = max_dd_df['Ticker'].tolist()
 
-    print(portfolio_modified)
+        ax_table.axis('off')
 
-    # Calculate for benchmark and compare 
-    benchmark_df = last_1y[benchmark]
-    benchmark_returns = benchmark_df.pct_change().dropna()
-    benchmark_daily_devaition = benchmark_returns.std()
-    benchmark_volatility = (benchmark_daily_devaition * np.sqrt(252)) * 100
+        table = ax_table.table(
+            rowLabels=row_text,
+            colLabels=['Max Drawdown', 'MDD (%)'],
+            cellText=cell_vals,
+            loc='center',
+            cellLoc='center'
+        )
 
-    print(f'Annulized Volatility of benchmark {benchmark}: ', benchmark_volatility)
+        table.auto_set_font_size(False)
+        table.set_fontsize(9)
+        table.scale(1, 1.3)
 
-    figure = plt.figure(figsize=(14, 8))
-
-    plt.scatter(tickers, portfolio_modified['Volatility (1y)'], color='blue', label='Annulized Volatility')
-    plt.axhline(y=benchmark_volatility, color='red', linestyle='--', label=benchmark)
-    plt.legend()
-    plt.show()
-    
-    print(portfolio_modified.head())
-    portfolio_modified.to_csv('/Users/okarasevic1/Documents/Portfolio Analyzer /process_data/portfolio_section_2_1.csv')
-
-    return portfolio_modified
-
+        fig.suptitle('Maximum Drawdown Analysis Since 2019')
+        plt.tight_layout()
+        plt.show()
+        
 
 def max_drawdown(history_prices_path, portfolio_path, benchmark, window=252):
     

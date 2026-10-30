@@ -161,10 +161,53 @@ class PortfolioQueries:
             FROM y_data
         ), stdv_tbl AS (
             SELECT 
-                *,
-                stddev_pop(d_ret) OVER (PARTITION BY Ticker ORDER By Date) as ticker_stdv
+                Ticker,
+                stddev_pop(d_ret) as ticker_stdv
             FROM dret_tbl
-        ) SELECT * FROM stdv_tbl;
+            GROUP BY Ticker
+        ) SELECT * EXCLUDE(ticker_stdv),
+            ticker_stdv * sqrt(252) * 100 AS annual_vol
+        FROM stdv_tbl
+        ORDER BY annual_vol;
+    '''
+
+    max_dd = '''
+        WITH max_vals AS (
+            SELECT *,
+                max("Close") OVER (
+                    PARTITION BY Ticker 
+                    ORDER BY Date 
+                    ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+                ) AS roll_max_val
+            FROM history
+        ), daily_dd AS (
+            SELECT *,
+                ("Close"/roll_max_val) - 1.0 AS dd_from_ath
+            FROM max_vals
+        ), aths AS (
+            SELECT *,
+                if("Close" >= roll_max_val, 1, 0) AS new_ath
+            FROM daily_dd
+        ), ath_id AS (
+        SELECT *, 
+            sum(new_ath) OVER (
+                    PARTITION BY Ticker 
+                    ORDER BY Date 
+                    ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+                ) as ath_id
+            FROM aths
+        ), mdd_by_id AS (
+            SELECT 
+                Ticker, min(dd_from_ath) AS m_dd
+            FROM ath_id
+            GROUP BY Ticker, ath_id
+            ORDER BY ath_id
+        )
+        SELECT 
+            Ticker, 
+            min(m_dd) AS max_drawdown, 
+            max_drawdown * 100 AS mdd_pct 
+        FROM mdd_by_id GROUP BY Ticker;
     '''
 
     def daily_returns(self, bench_symbol:str, from_dt:str, to_dt:str):

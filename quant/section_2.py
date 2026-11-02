@@ -36,9 +36,18 @@ class Volatility:
         plt.show()
 
 
-    def drawdown_exposure(self):
+    def drawdown_exposure(self,):
 
         # calculate the max drawdown for each ticker including portfolio history
+
+        # get the history of the portfolio
+        portfolio_df = self.portfolio_value()
+
+        # Union history tables and portfolio_df and get drawdown from MDD
+        daily_dd = self.con.sql(self.queries.max_dd_visulization).to_df()
+
+        self.mdd_plot(daily_dd, 'UL')
+
         max_dd_df = self.con.sql(self.queries.max_dd).to_df()
 
         # Top 5 most stable quotes
@@ -77,6 +86,30 @@ class Volatility:
         fig.suptitle('Maximum Drawdown Analysis Since 2019')
         plt.tight_layout()
         plt.show()
+
+
+    def portfolio_value(self, benchmark:str='SPY'):
+
+        # get the history returns on Benchmart and Portfolio
+        benchmark_q, portfolio_q = self.queries.daily_returns(benchmark, '2019-01-01', '2026-10-01')
+
+        history_df = self.con.sql(portfolio_q).to_df()
+        return history_df[['Date', 'portfolio_value']]
+
+
+    def mdd_plot(self, dd_df:pd.DataFrame, benchmark:str='SPY'):
+
+        portfolio_mdd = dd_df[dd_df['Ticker'] == 'Portfolio']
+        b_mdd = dd_df[dd_df['Ticker'] == benchmark]
+
+        figure = plt.figure(figsize=(14, 8))
+
+        plt.plot(portfolio_mdd['Date'].values, portfolio_mdd['dd_from_ath'].to_numpy(), color='red', lw=0.5, label='Portfolio MDD')
+        plt.plot(b_mdd['Date'].values, b_mdd['dd_from_ath'].to_numpy(), color='blue', lw=0.5, label='Portfolio MDD')
+
+        plt.legend()
+        plt.show()
+
         
 
 def max_drawdown(history_prices_path, portfolio_path, benchmark, window=252):

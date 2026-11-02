@@ -171,20 +171,31 @@ class PortfolioQueries:
         ORDER BY annual_vol;
     '''
 
-    max_dd = '''
-        WITH max_vals AS (
+    max_dd_visulization = '''
+        WITH united_tbls AS (
+            SELECT * FROM history
+            UNION ALL BY NAME
+            SELECT Date, portfolio_value AS Close, 
+                'Portfolio' AS Ticker 
+            FROM portfolio_df
+        ), max_vals AS (
             SELECT *,
                 max("Close") OVER (
                     PARTITION BY Ticker 
                     ORDER BY Date 
                     ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
                 ) AS roll_max_val
-            FROM history
+            FROM united_tbls
         ), daily_dd AS (
             SELECT *,
                 ("Close"/roll_max_val) - 1.0 AS dd_from_ath
             FROM max_vals
-        ), aths AS (
+        )
+        SELECT * FROM daily_dd;
+        '''
+    
+    max_dd = '''
+        WITH aths AS (
             SELECT *,
                 if("Close" >= roll_max_val, 1, 0) AS new_ath
             FROM daily_dd
@@ -254,10 +265,12 @@ class PortfolioQueries:
                     ln(portfolio_value/prev_day)AS d_ret
                 FROM portfolio_ret
             ), norm_ret AS (
-                SELECT * EXCLUDE(d_ret),
+                SELECT * EXCLUDE(portfolio_value, d_ret),
+                    fill(portfolio_value) OVER (ORDER BY Date) as portfolio_value,
                     fill(d_ret) OVER (ORDER BY Date) as d_ret
                 FROM(
-                    SELECT * EXCLUDE(d_ret),
+                    SELECT * EXCLUDE(portfolio_value, d_ret),
+                        if(d_ret NOT BETWEEN -0.1 AND 0.1, NULL, portfolio_value) as portfolio_value,
                         if(d_ret NOT BETWEEN -0.1 AND 0.1, NULL, d_ret) as d_ret
                     FROM portfolio_d_ret
                 )
@@ -268,3 +281,25 @@ class PortfolioQueries:
             '''
 
         return query, portfolio_returns
+
+
+    resample_to_mnth = '''
+        WITH annual_history AS (
+            SELECT *
+            FROM history
+            WHERE Date BETWEEN 
+                (SELECT max(Date) FROM history) - INTERVAL 1 YEAR  AND (SELECT max(Date) FROM history)
+            ORDER BY Date
+        ), mnth_res AS (
+            SELECT 
+                Ticker,
+                first(Date) AS open_date, 
+                last(Date) AS close_date, 
+                first(Open) AS open,
+                last(Close) AS close, 
+                ln(first(Open) / last(Close)) AS mnth_ret
+            FROM annual_history
+            GROUP BY Ticker, year(Date), month(Date)
+            ORDER BY open_date
+        ) SELECT * FROM mnth_res;
+    '''

@@ -1,0 +1,43 @@
+import pandas as pd
+import numpy as np
+import duckdb
+from database.queries import PortfolioQueries
+import matplotlib.pyplot as plt
+
+
+class Metrics: 
+
+    def __init__(self, connector:duckdb.DuckDBPyConnection):
+        self.con = connector
+        self.queries = PortfolioQueries
+
+    def calculate_sharpe_ratio(self, rf_rate=0.0):
+
+        # get the the last 365-calendar days and resample data from daily into monthly
+        mnth_ret_df = self.con.sql(self.queries.resample_to_mnth).to_df()
+
+        grouped_mean = mnth_ret_df.groupby(['Ticker'])['mnth_ret'].mean()
+        grouped_std = mnth_ret_df.groupby(['Ticker'])['mnth_ret'].std()
+
+        # Sharpe Ratio: mean - risk_free / std * √12
+        sharpes_df = (grouped_mean / grouped_std) * np.sqrt(12)
+        return sharpes_df
+
+
+    def plot_top5(self, df:pd.DataFrame):
+
+        top_5win = df.nlargest(5)
+        top_5loss = df.nsmallest(5)
+
+        top_5win = top_5win.sort_index()
+        top_5loss = top_5loss.sort_index()
+
+        figure, (ax1, ax2) = plt.subplots(nrows=1, ncols=2, sharey=True, figsize=(14, 8))
+
+        ax1.bar(top_5win.index.values, top_5win.values, color='blue', width=0.7, edgecolor='black', label='Top 5 Tickers by Sharpe')
+        ax2.bar(top_5loss.index.values, top_5loss.values, color='red', width=0.7, edgecolor='black', label='Top 5  Lossers by Sharpe')
+
+        plt.legend()
+        plt.title('Sharpe Ratio: most active')
+        plt.tight_layout()
+        plt.show()

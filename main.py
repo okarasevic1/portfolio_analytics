@@ -5,6 +5,7 @@ from database.transactions import MainDB
 from database.pricesDB import PricesDB
 from quant.cum_ret_11 import QuantAnalysis
 from quant.section_2 import Volatility
+from quant.metrics import Metrics
 
 load_dotenv()
 
@@ -72,19 +73,19 @@ if __name__ == '__main__':
     db_name = os.getenv('DATABASE')
 
     # analyze the portfolio return and visualize it
-    with duckdb.connect(db_name) as connector_db: 
-        quant1 = QuantAnalysis(connector_db, '2025-01-01', '2026-10-01', benchmark='AMZN')
+    # with duckdb.connect(db_name) as connector_db: 
+    #     quant1 = QuantAnalysis(connector_db, '2019-01-01', '2026-10-01', benchmark='AMZN')
         
-        b1, p1 = quant1.portfolio_daily_returns()
-        quant1.visualize(b1, p1)
-        connector_db.close()
+    #     b1, p1 = quant1.portfolio_daily_returns()
+    #     quant1.visualize(b1, p1, currency=True)
+    #     connector_db.close()
 
-    with duckdb.connect(db_name) as connctror_db:
+    with duckdb.connect(db_name) as connetror_db:
 
-        quant_2 = Volatility(connector=connctror_db)
-        quant_2.year_volatility()
-        quant_2.drawdown_exposure()
+        quant = Metrics(connector=connetror_db)
+        sharpe_df = quant.calculate_sharpe_ratio()
+        quant.plot_top5(sharpe_df)
         
-        connctror_db.close()
+        connetror_db.close()
 
     

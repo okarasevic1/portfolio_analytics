@@ -297,9 +297,29 @@ class PortfolioQueries:
                 last(Date) AS close_date, 
                 first(Open) AS open,
                 last(Close) AS close, 
-                ln(first(Open) / last(Close)) AS mnth_ret
+                ln(last(Open) / first(Close)) AS mnth_ret
             FROM annual_history
             GROUP BY Ticker, year(Date), month(Date)
             ORDER BY open_date
         ) SELECT * FROM mnth_res;
+    '''
+
+
+    wide_returns = '''
+        WITH prev_closes AS (
+            SELECT 
+                Date, 
+                Ticker, 
+                Close, 
+                lag(Close) OVER (ORDER BY DATE) AS prev_close
+            FROM history
+            ORDER BY DATE
+        ), daily_ret AS (
+            SELECT 
+                Date, Ticker, ln(Close/prev_close) AS d_ret
+            FROM prev_closes
+        ) PIVOT daily_ret
+        ON Ticker
+        USING first(d_ret)
+        GROUP BY Date;
     '''

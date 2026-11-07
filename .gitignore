@@ -8,3 +8,5 @@ portfolio_analytics.egg-info/PKG-INFO
 *.duckdb
 *.db
 .csv
+database/file_data/
+.DS_Strore

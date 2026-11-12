@@ -323,3 +323,15 @@ class PortfolioQueries:
         USING first(d_ret)
         GROUP BY Date;
     '''
+
+
+    daily_returns_query = '''
+        WITH prev_close AS (
+            SELECT Date, Ticker, Close, lag(Close) OVER (PARTITION BY Ticker ORDER BY Date) AS prev_close
+            FROM history
+            ORDER By Date
+        ), daily_ret AS (
+            SELECT *, ln(Close/prev_close) AS d_ret
+            FROM prev_close
+        ) SELECT * FROM daily_ret;
+    '''

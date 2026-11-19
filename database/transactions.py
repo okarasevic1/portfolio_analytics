@@ -5,12 +5,12 @@ import os
 from .trading_212_transactions import Trading212Transactions
 from .ibkr_transactions import IBKRTransactions
 
-# os.path.join('/Users/okarasevic1/Documents/PortfolioAnalyzer/database/extract_data/')
+from .pricesDB import PricesDB
 from .queries import PortfolioQueries
 
 
 
-class MainDB:
+class TransactionsMain:
 
     def __init__(self, con:duckdb.DuckDBPyConnection):
         self.con = con
@@ -86,6 +86,9 @@ class MainDB:
         
                 elif brocker == 'trading_212':
                     self.tr212.update_transactions(csv_transaction_path=file_path)
+
+                pricesDB = PricesDB(con=self.con)
+                pricesDB.fetch_new_prices()
 
     
     def create_statements_views(self):

@@ -37,23 +37,72 @@ class MonteCarlo:
         '''
         returns_path = [self.x]
 
-        for t in range(self.time):
+        for t in range(self.time-1):
             x_prev = returns_path[-1]
             normal_value = x_prev + (x_prev * self.drift * self.dt)
 
             wt = self.Wt()
-            value_w_shock = x_prev + (self.vol * x_prev * wt)
+            value_w_shock = normal_value + (self.vol * x_prev * wt)
 
             returns_path.append(value_w_shock.item())
 
         returns_path = np.array(returns_path)
 
-        plt.plot(np.arange(0, self.time+1), returns_path)
+        return returns_path
+
+
+    def monte_carlo_simulation(self):
+
+        monte_matrix = np.zeros((self.time, self.n_pathes))
+
+        for p in range(self.n_pathes):
+            random_walk = self.GeometricBrownianMotion()
+            monte_matrix[:, p] = random_walk
+
+        return monte_matrix
+
+    
+    def visualize_pathes(self, sim_matrix:np.ndarray):
+
+        # matrix shape: number of columns is the number of pathes
+        m_rows, n_cols = sim_matrix.shape
+        x_axis = np.arange(m_rows)
+
+        figure = plt.figure(figsize=(14,10))
+
+        for col in range(n_cols):
+            plt.plot(x_axis, sim_matrix[:, col], alpha=0.15, color='red', lw=0.7)
+
+        plt.legend()
+        plt.title('Mone Carlo Simulated Pathes')
+        plt.xlabel('Time (t)')
+        plt.xlabel('Price')
+        plt.tight_layout()
         plt.show()
+
+
+    def empirical_quantiles(self, sim_matrix:np.ndarray):
+
+        m_rows, n_cols = sim_matrix.shape
+
+        q5th = np.zeros_like(sim_matrix[:, 0])
+        q25th = np.zeros_like(sim_matrix[:, 0])
+        q50th = np.zeros_like(sim_matrix[:, 0])
+        q75th = np.zeros_like(sim_matrix[:, 0])
+        q95th = np.zeros_like(sim_matrix[:, 0])
+
+        for t in range(n_cols):
+            q5th[t] = np.quantile(sim_matrix[t], q=0.05)
+            q25th[t] = np.quantile(sim_matrix[t], q=0.25)
+            q50th[t] = np.quantile(sim_matrix[t], q=0.5)
+            q75th[t] = np.quantile(sim_matrix[t], q=0.75)
+            q95th[t] = np.quantile(sim_matrix[t], q=0.95)
+
 
 
 if __name__ == '__main__':
 
-    mc = MonteCarlo(100, 0.12, 0.3)
-    mc.GeometricBrownianMotion()
+    mc = MonteCarlo(100, 0.12, 0.45, n_pathes=2000)
+    mc_matrix = mc.monte_carlo_simulation()
+    mc.visualize_pathes(mc_matrix)
 

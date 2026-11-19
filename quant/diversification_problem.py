@@ -40,6 +40,7 @@ class Diversifications:
         assets = wide_df.columns.to_list()
 
         norm_eigenvalues = []
+        dates_range = []
 
         for win in range(self.roll_w-1, N):
 
@@ -57,12 +58,12 @@ class Diversifications:
             corr_matrix = corr_matrix.corr().to_numpy()
 
             corr_eigenvalues = np.linalg.eigvalsh(corr_matrix)
-            norm_eigenv = corr_eigenvalues.max() / N
+            norm_eigenv = corr_eigenvalues.max() / len(available)
             norm_eigenvalues.append(norm_eigenv)
+            dates_range.append(wide_df.index[win])
 
         # plot the normalized eigenvalues:
-        dates = wide_df.index[:len(norm_eigenvalues)].sort_values()
-        self.plor_eigen_correlation(norm_eigenvalues, dates)
+        self.plor_eigen_correlation(norm_eigenvalues, dates_range)
 
 
     def plor_eigen_correlation(self, e_values, dates):

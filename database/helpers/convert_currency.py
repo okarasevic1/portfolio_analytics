@@ -12,7 +12,7 @@ class ConvertCurrncies:
             symbol = f'{ticker}USD=X'
             symbols.append(symbol)
 
-        exhange_rates = yf.download(symbols, start=start, end=end)['Close']
+        exhange_rates = yf.download(symbols, start=start, end=end, threads=False)['Close']
         
         # convert into 1D columns and rename
         exhange_rates.columns = currencies

@@ -69,9 +69,24 @@ class Trading212Transactions:
 
             try:
                 self.con.sql(f'''
-                    CREATE OR REPLACE TABLE "{self.tbl_transactions}" AS (
-                        SELECT * FROM read_parquet('{temp_parquet_path}')
+                    CREATE TABLE IF NOT EXISTS "{self.tbl_transactions}" AS (
+                        SELECT
+                            COALESCE(
+                                NULLIF(TRIM("ID"), ''),
+                                sha256(
+                                    CONCAT_WS(
+                                        '|', "Action", "Time (UTC)", "ISIN",
+                                        "No. of shares", "Price / share"
+                                    ))
+                            ) AS row_key,
+                            *
+                        FROM read_parquet('{temp_parquet_path}')
                     );
+                ''')
+
+                self.con.sql(f'''
+                    ALTER TABLE "{self.tbl_transactions}"
+                    ADD PRIMARY KEY("row_key");
                 ''')
 
                 self.con.table(self.tbl_transactions).to_parquet(self.parquet_storage) # rewrite storage with all transactions 
@@ -112,7 +127,6 @@ class Trading212Transactions:
             # load transactions from the parquet 
             temp_parquet_path = self.__extract_transactions(csv_transaction_path)
 
-
             list_curr = pd.read_parquet(temp_parquet_path)['Currency (Gross Total)']\
                 .unique().tolist()
             start_date = pd.read_parquet(temp_parquet_path)['Time (UTC)'].min().date()
@@ -128,8 +142,20 @@ class Trading212Transactions:
             ''')
 
             self.con.sql(f'''
-                INSERT INTO "{self.tbl_transactions}" BY NAME (
-                    SELECT * FROM read_parquet('{temp_parquet_path}')
+                INSERT OR IGNORE INTO "{self.tbl_transactions}" (
+                
+                    SELECT
+                        COALESCE(
+                            NULLIF(TRIM("ID"), ''),
+                            sha256(
+                                CONCAT_WS(
+                                    '|', "Action", "Time (UTC)", "ISIN",
+                                    "No. of shares", "Price / share"
+                                ))
+                        ) AS row_key,
+                        *
+                    FROM read_parquet('{temp_parquet_path}')
+                    QUALIFY row_number() OVER (PARTITION BY row_key) = 1
                 );
             ''')
 

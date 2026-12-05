@@ -13,7 +13,7 @@ class LoadStoreData:
         with duckdb.connect(':memory:') as con:
 
             con = duckdb.connect(':memory:')
-            con.read_csv(file_path).to_parquet(new_name)
+            con.read_csv(file_path, null_padding=True).to_parquet(new_name)
             con.close()
 
         return new_name

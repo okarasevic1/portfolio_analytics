@@ -221,6 +221,38 @@ class PortfolioQueries:
         FROM mdd_by_id GROUP BY Ticker;
     '''
 
+    clean_history_view = '''
+        WITH business_days AS (
+            SELECT generate_series::DATE AS date_value
+            FROM generate_series(
+                (SELECT MIN(Date) FROM history)::TIMESTAMP, 
+                (SELECT MAX(Date) FROM history)::TIMESTAMP, 
+                INTERVAL 1 DAY
+            )
+            WHERE date_part('dow', generate_series) BETWEEN 1 AND 5
+        ),
+        final_grid AS (
+            SELECT 
+                bd.date_value,
+                dr.*,
+                LAST_VALUE(dr.Close IGNORE NULLS) OVER (
+                    PARTITION BY dr.Ticker 
+                    ORDER BY bd.date_value
+                ) AS filled_close,
+                MIN(dr.Date) OVER (PARTITION BY dr.Ticker) AS first_trade_date
+            FROM business_days bd
+            CROSS JOIN (SELECT DISTINCT Ticker FROM history) tickers
+            LEFT JOIN history AS dr 
+                ON bd.date_value = dr.Date 
+                AND tickers.Ticker = dr.Ticker
+        )
+        SELECT *,
+            date_value AS Date,
+        FROM final_grid
+        WHERE date_value >= first_trade_date
+        ORDER BY Date;
+    '''
+
     def daily_returns(self, bench_symbol:str, from_dt:str, to_dt:str):
 
         query = f'''
@@ -241,11 +273,53 @@ class PortfolioQueries:
         '''
 
         portfolio_returns = f'''
-            WITH comb_tbl AS (
-                SELECT history.*, port.weight, port.total_shares_g
+            WITH daily_ret AS (
+                SELECT 
+                    Date, 
+                    Ticker, 
+                    Close,
+                    LN(Close / LAG(Close) OVER (PARTITION BY Ticker ORDER BY Date)) AS d_ret
                 FROM history
+            ),
+            business_days AS (
+                SELECT generate_series::DATE AS date_value
+                FROM generate_series(
+                    (SELECT MIN(Date) FROM history)::TIMESTAMP, 
+                    (SELECT MAX(Date) FROM history)::TIMESTAMP, 
+                    INTERVAL 1 DAY
+                )
+                WHERE date_part('dow', generate_series) BETWEEN 1 AND 5
+            ),
+            final_grid AS (
+                SELECT 
+                    bd.date_value,
+                    dr.Ticker,
+                    dr.Close,
+                    dr.d_ret,
+                    LAST_VALUE(dr.Close IGNORE NULLS) OVER (
+                        PARTITION BY dr.Ticker 
+                        ORDER BY bd.date_value
+                    ) AS filled_close,
+                    MIN(dr.Date) OVER (PARTITION BY dr.Ticker) AS first_trade_date
+                FROM business_days bd
+                CROSS JOIN (SELECT DISTINCT Ticker FROM history) tickers
+                LEFT JOIN daily_ret dr 
+                    ON bd.date_value = dr.Date 
+                    AND tickers.Ticker = dr.Ticker
+            ), ffill_matrix AS (
+                SELECT 
+                    date_value AS Date,
+                    Ticker,
+                    filled_close AS Close,
+                    d_ret
+                FROM final_grid
+                WHERE date_value >= first_trade_date
+                ORDER BY Date
+            ), comb_tbl AS (
+                SELECT ffill_matrix.*, port.weight, port.total_shares_g
+                FROM ffill_matrix
                 JOIN portfolio_statement AS port
-                    ON history.Ticker = port.l_ticker
+                    ON ffill_matrix.Ticker = port.l_ticker
                 WHERE Date BETWEEN '{from_dt}'::DATE AND '{to_dt}'::DATE
             ), value_stk AS (
                 SELECT *,
@@ -255,7 +329,8 @@ class PortfolioQueries:
             ), portfolio_history AS (
                 SELECT Date,
                     sum(stk_value) portfolio_value
-                FROM value_stk GROUP BY Date
+                FROM value_stk 
+                GROUP BY Date
             ), portfolio_ret AS (
                 SELECT *,
                     lag(portfolio_value) OVER (ORDER BY DATE) as prev_day 
@@ -281,6 +356,27 @@ class PortfolioQueries:
             '''
 
         return query, portfolio_returns
+
+
+    # portfolio_prices = '''
+    #     WITH comb_tbl AS (
+    #         SELECT history.*, port.weight, port.total_shares_g
+    #         FROM history
+    #         JOIN portfolio_statement AS port
+    #             ON history.Ticker = port.l_ticker
+    #     ), value_stk AS (
+    #         SELECT *,
+    #             "Close" * total_shares_g AS stk_value
+    #         FROM comb_tbl
+    #         ORDER BY Date, Ticker
+    #     ), portfolio_history AS (
+    #         SELECT Date,
+    #             sum(stk_value) portfolio_value
+    #         FROM value_stk 
+    #         GROUP BY Date
+    #         ORDER BY Date
+    #     ) SELECT * FROM portfolio_history;
+    # '''
 
 
     resample_to_mnth = '''
@@ -334,4 +430,89 @@ class PortfolioQueries:
             SELECT *, ln(Close/prev_close) AS d_ret
             FROM prev_close
         ) SELECT * FROM daily_ret;
+    '''
+
+    spy_qqq_stat = '''
+        WITH prev_ret AS (
+            SELECT 
+                Date, Ticker, Close, 
+                lag(Close) OVER (ORDER BY Date) as prev_close
+            FROM history
+            WHERE Ticker in ('SPY', 'QQQ')
+        ), ret_prices AS (
+            SELECT *, ln(Close/prev_close) daily_ret
+            FROM prev_ret
+        ), ret_w_vol_prices AS (
+            SELECT *,
+            stddev_samp(daily_ret) OVER (ORDER BY Date RANGE BETWEEN INTERVAL 1 YEAR PRECEDING AND CURRENT ROW) as y1_vol,
+            stddev_samp(daily_ret) OVER (ORDER BY Date RANGE BETWEEN INTERVAL 1 MONTH PRECEDING AND CURRENT ROW) as m1_vol
+            FROM ret_prices
+        ) SELECT * FROM ret_w_vol_prices;
+    '''
+
+    portfolio_prices = '''
+        WITH daily_ret AS (
+            SELECT 
+                Date, 
+                Ticker, 
+                Close,
+                LN(Close / LAG(Close) OVER (PARTITION BY Ticker ORDER BY Date)) AS d_ret
+            FROM history
+        ),
+        business_days AS (
+            SELECT generate_series::DATE AS date_value
+            FROM generate_series(
+                (SELECT MIN(Date) FROM history)::TIMESTAMP, 
+                (SELECT MAX(Date) FROM history)::TIMESTAMP, 
+                INTERVAL 1 DAY
+            )
+            WHERE date_part('dow', generate_series) BETWEEN 1 AND 5
+        ),
+        final_grid AS (
+            SELECT 
+                bd.date_value,
+                dr.Ticker,
+                dr.Close,
+                dr.d_ret,
+                LAST_VALUE(dr.Close IGNORE NULLS) OVER (
+                    PARTITION BY dr.Ticker 
+                    ORDER BY bd.date_value
+                ) AS filled_close,
+                MIN(dr.Date) OVER (PARTITION BY dr.Ticker) AS first_trade_date
+            FROM business_days bd
+            CROSS JOIN (SELECT DISTINCT Ticker FROM history) tickers
+            LEFT JOIN daily_ret dr 
+                ON bd.date_value = dr.Date 
+                AND tickers.Ticker = dr.Ticker
+        ), ffill_matrix AS (
+            SELECT 
+                date_value AS Date,
+                Ticker,
+                filled_close AS Close,
+                d_ret
+            FROM final_grid
+            WHERE date_value >= first_trade_date
+            ORDER BY Date
+        ), portfolio_value AS (
+            SELECT ffill_matrix.Date, ffill_matrix.Ticker, 
+                (ffill_matrix.Close * port.total_shares_g) AS share_value
+            FROM ffill_matrix
+            JOIN portfolio_statement AS port
+                ON ffill_matrix.Ticker = port.l_ticker 
+        ), pvals AS (
+            SELECT 
+                Date, 
+                sum(share_value) AS Close
+            FROM portfolio_value
+            GROUP BY Date
+        ), portfolio_stats AS (
+            SELECT 
+                Date,
+                Close,
+                ln(Close / lag(Close) OVER (ORDER BY Date)) AS d_ret,
+            FROM pvals
+        ) SELECT *,
+            stddev_samp(d_ret) OVER (ORDER BY Date RANGE BETWEEN INTERVAL 1 YEAR PRECEDING AND CURRENT ROW) * sqrt(252) AS y1_vol,
+            stddev_samp(d_ret) OVER (ORDER BY Date RANGE BETWEEN INTERVAL 1 MONTH PRECEDING AND CURRENT ROW) * sqrt(30) AS m1_vol
+        FROM portfolio_stats;
     '''

@@ -270,7 +270,8 @@ class IBKRTransactions:
             ''').to_df()['last_date'].iloc[0]
 
             last_date = datetime.strftime(last_date, '%Y%m%d')
-            end_date = datetime.today() - timedelta(2)
+            # end_date = datetime.today() - timedelta(2)
+            end_date = datetime(2026, 1, 1)
             end_date = datetime.strftime(end_date, '%Y%m%d')
 
             # add sleep function to avoid IBKR-Limitation in case of quick requests
@@ -290,9 +291,9 @@ class IBKRTransactions:
             ''')
 
             # save all transactions into one file as reserve:
-            # self.con.table('ibkr_transactions').to_parquet(
-            #     self.parquet_storage
-            # )
+            self.con.table('ibkr_transactions').to_parquet(
+                self.parquet_storage
+            )
 
             # self.silentremove(p_path)
 

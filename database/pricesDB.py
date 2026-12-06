@@ -2,7 +2,7 @@ import pandas as pd
 import duckdb 
 from prices.stock_prices import PricesManager
 from .queries import PortfolioQueries
-from datetime import datetime
+from datetime import datetime, timedelta
 
 
 class PricesDB:
@@ -55,55 +55,85 @@ class PricesDB:
         instruments = self.quotesStatement()
         price_man = PricesManager()
 
-        try:
-            # get tickers from DB-history
-            tbl_tickers = self.con.sql(
-                    'SELECT DISTINCT(Ticker) as Tickers FROM history'
-                ).to_df()['Tickers'].to_list()
+        tbl_tickers = self.con.sql(
+                'SELECT DISTINCT(Ticker) as Tickers FROM history'
+            ).to_df()['Tickers'].to_list()
+    
+        upd_tickers = [t for t in instruments if t[0] in tbl_tickers]
+        last_date_db = self.con.sql(
+                'SELECT max(Date) as last_date FROM history'
+            ).to_df()['last_date'].iloc[0]
+
+        last_date_db = datetime.strftime(last_date_db, '%Y-%m-%d')
+        base = datetime.today().strftime('%Y-%m-%d')
         
-            upd_tickers = [t for t in instruments if t[0] in tbl_tickers]
-            last_date_db = self.con.sql(
-                    'SELECT max(Date) as last_date FROM history'
-                ).to_df()['last_date'].iloc[0]
+        end_range = [
+            (datetime.today() - timedelta(x_days)).strftime('%Y-%m-%d')
+            for x_days in range(3)
+        ]
 
-            last_date_db = datetime.strftime(last_date_db, '%Y-%m-%d')
-            end_date = datetime.today().strftime('%Y-%m-%d')
+        # update table 
+        if not last_date_db in end_range: 
+            try:
 
-            # lambda_function
-            upd_prices_df = price_man.fetch_prices(
-                    instruments=upd_tickers, start_date=last_date_db, end_date=end_date
-                )
-
-            # load history for new tickers 
-            load_tickers = [t for t in instruments if not (t[0] in tbl_tickers)]
-            
-            if len(load_tickers) > 0:
-                start_date_db = self.con.sql(
-                        'SELECT min(Date) as last_date FROM history'
-                    ).to_df()['last_date'].iloc[0]
-                
-                new_prices_df = price_man.fetch_prices(
-                        instruments=load_tickers, start_date=start_date_db, end_date=end_date
+                # lambda_function
+                upd_prices_df = price_man.fetch_prices(
+                        instruments=upd_tickers, start_date=last_date_db, end_date=base
                     )
 
-        except ConnectionError as e:
-            raise e('Check connection with Trader Workstation')
+                self.updatePrices(upd_prices_df)
 
-        # concat tables
-        fetched_data = pd.concat((upd_prices_df, new_prices_df), ignore_index=True).reset_index()
+            except ConnectionError as e:
+                raise ConnectionError
 
-        # insert into DB
-        self.updatePrices(fetched_data)
+        # load history for new tickers 
+        load_tickers = [t for t in instruments if not (t[0] in tbl_tickers)]
+        
+        if len(load_tickers) > 0:
+            try:
+                start_date_db = self.con.sql(
+                        'SELECT min(Date) as first_date FROM history'
+                    ).to_df()['first_date'].iloc[0]
 
-        return fetched_data
+                end_date_db = self.con.table('history')\
+                    .select('Date').order('Date DESC')\
+                    .fetchone()[0]
+                
+                new_prices_df = price_man.fetch_prices(
+                    instruments=load_tickers, start_date=start_date_db, end_date=end_date_db
+                )
+
+                self.updatePrices(new_prices_df)
+
+            except ConnectionError as e:
+                raise ConnectionError
 
 
     def history2table(self, prices_df:pd.DataFrame):
 
         if len(prices_df) > 0:
+            # create table scheme
             self.con.sql('''
-                CREATE OR REPLACE TABLE history AS (
-                    SELECT * FROM prices_df
+                CREATE TABLE IF NOT EXISTS history (
+                    Date DATE NOT NULL, 
+                    Ticker VARCHAR(20) NOT NULL,
+                    Close DOUBLE,
+                    High DOUBLE,
+                    Low DOUBLE, 
+                    Open DOUBLE, 
+                    Volume INT64,
+                    price_id VARCHAR(30),
+                    PRIMARY KEY(price_id)
+                );
+            ''')
+
+            # insert new prices into table
+            self.con.sql('''
+                INSERT OR IGNORE INTO history (
+                    SELECT 
+                        * EXCLUDE (index),
+                        concat_ws('_', Date, Ticker) AS price_id
+                    FROM prices_df
                 );
             ''')
 
@@ -113,10 +143,13 @@ class PricesDB:
 
     def updatePrices(self, new_data_df:pd.DataFrame):
 
-        self.con.sql(
-            '''
-                INSERT INTO TABLE history AS (
-                    SELECT * FROM new_data_df
+        # update prices in table without duplication
+        if not new_data_df.empty:
+            self.con.sql('''
+                INSERT OR IGNORE INTO history (
+                    SELECT 
+                        *,
+                        concat_ws('_', Date, Ticker) AS price_id
+                    FROM new_data_df
                 );
-            )'''
-        )
+            ''')

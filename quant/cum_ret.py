@@ -1,10 +1,11 @@
-import pandas as pd
-import numpy as np
+from pathlib import Path
 import matplotlib.pyplot as plt
 import duckdb
 from database.queries import PortfolioQueries
 
-plt.style.use('fivethirtyeight')
+
+BASE_DIR = Path(__file__).resolve().parents[1]
+OUTPUT_DIR = (BASE_DIR / 'imgs' / 'reports')
 
 class QuantAnalysis:
 
@@ -73,4 +74,6 @@ class QuantAnalysis:
         plt.grid(True)
         plt.tight_layout()
 
-        plt.show()
+
+        figure.savefig(OUTPUT_DIR / 'cum_returns.png')
+        plt.close(figure)

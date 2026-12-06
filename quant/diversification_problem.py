@@ -1,12 +1,14 @@
-import pandas as pd
 import numpy as np
 import duckdb
 import matplotlib.pyplot as plt
 from database.queries import PortfolioQueries
 import seaborn as sns
-from itertools import combinations
 from datetime import datetime
+from pathlib import Path
 
+
+BASE_DIR = Path(__file__).resolve().parents[1]
+OUTPUT_DIR = (BASE_DIR / 'imgs' / 'reports')
 
 class Diversifications:
 
@@ -29,7 +31,9 @@ class Diversifications:
         plt.legend()
         plt.title('Correlatione Between Assets')
         plt.tight_layout()
-        plt.show()
+
+        plt.savefig(OUTPUT_DIR / 'general_corr.png')
+        plt.close(figure)
 
 
     def eigenvalues(self):
@@ -63,10 +67,10 @@ class Diversifications:
             dates_range.append(wide_df.index[win])
 
         # plot the normalized eigenvalues:
-        self.plor_eigen_correlation(norm_eigenvalues, dates_range)
+        self.plot_eigen_correlation(norm_eigenvalues, dates_range)
 
 
-    def plor_eigen_correlation(self, e_values, dates):
+    def plot_eigen_correlation(self, e_values, dates):
 
         # dates for crisis events: 
         event_dates = [
@@ -83,17 +87,20 @@ class Diversifications:
 
         plt.plot(dates, e_values, lw=2, color='blue', label='Portfolio Rolling Correlation')
 
-        for d in event_dates:
+        for dt in event_dates:
 
-            start = datetime.strptime(d['start'], "%Y-%m-%d")
-            end = datetime.strptime(d['end'], "%Y-%m-%d")
+            start = datetime.strptime(dt['start'], "%Y-%m-%d")
+            end = datetime.strptime(dt['end'], "%Y-%m-%d")
             plt.axvspan(start, end, alpha=0.25)
 
 
-        plt.title("Historical Market Stress Periods (2019–2025)")
+        plt.title("Historical Market Stress Periods (2019-2025)")
         plt.xlabel("Date")
 
         plt.tight_layout()
-        plt.show()
+
+        figure.savefig(OUTPUT_DIR / 'eigenvalue_corr.png')
+        figure.clear()
+        plt.close(figure)
 
 

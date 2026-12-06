@@ -3,6 +3,11 @@ import pandas as pd
 import matplotlib.pyplot as plt
 import duckdb
 from database.queries import PortfolioQueries
+from pathlib import Path
+
+
+BASE_DIR = Path(__file__).resolve().parents[1]
+OUTPUT_DIR = (BASE_DIR / 'imgs' / 'reports')
 
 class Volatility: 
 
@@ -14,6 +19,8 @@ class Volatility:
     def year_volatility(self):
 
         year_vol_df = self.con.sql(self.queries.year_vol).to_df()
+
+        year_vol_df.to_csv(OUTPUT_DIR / 'year_vol.csv', sep=',', header=True, index=True)
 
         figure = plt.figure(figsize=(14, 8))
         figure.clear()
@@ -33,7 +40,9 @@ class Volatility:
 
         plt.grid(True, axis='y')
         plt.tight_layout()
-        plt.show()
+
+        plt.savefig(OUTPUT_DIR / 'y_vol.png')
+        plt.close(figure)
 
 
     def drawdown_exposure(self,):
@@ -46,7 +55,7 @@ class Volatility:
         # Union history tables and portfolio_df and get drawdown from MDD
         daily_dd = self.con.sql(self.queries.max_dd_visulization).to_df()
 
-        self.mdd_plot(daily_dd, 'UL')
+        self.mdd_plot(daily_dd, 'QQQ')
 
         max_dd_df = self.con.sql(self.queries.max_dd).to_df()
 
@@ -85,7 +94,9 @@ class Volatility:
 
         fig.suptitle('Maximum Drawdown Analysis Since 2019')
         plt.tight_layout()
-        plt.show()
+        fig.savefig(OUTPUT_DIR / 'drawdown_exposure.png')
+        fig.clear()
+
 
 
     def portfolio_value(self, benchmark:str='SPY'):
@@ -105,45 +116,13 @@ class Volatility:
         figure = plt.figure(figsize=(14, 8))
 
         plt.plot(portfolio_mdd['Date'].values, portfolio_mdd['dd_from_ath'].to_numpy(), color='red', lw=0.5, label='Portfolio MDD')
-        plt.plot(b_mdd['Date'].values, b_mdd['dd_from_ath'].to_numpy(), color='blue', lw=0.5, label='Portfolio MDD')
+        plt.plot(b_mdd['Date'].values, b_mdd['dd_from_ath'].to_numpy(), color='blue', lw=0.5, label=f'{benchmark} MDD')
 
         plt.legend()
-        plt.show()
 
-        
+        figure.savefig(OUTPUT_DIR / 'mdd_fig.png')
+        figure.clear()
+        plt.close(figure)
 
-def max_drawdown(history_prices_path, portfolio_path, benchmark, window=252):
-    
-    history = pd.read_csv(history_prices_path)
-    history['Date'] = pd.to_datetime(history['Date'])
-    history = history.set_index('Date')
-
-    history_prices = history.tail(window)
-
-    portfolio = pd.read_csv(portfolio_path, index_col='Ticker')
-    tickers = portfolio.index.values.tolist()
-
-    Roll_max = history_prices[tickers].rolling(window=window, min_periods=1).max()
-    Daily_Drawdown = history_prices[tickers]/Roll_max - 1.0
-
-    MDD = Daily_Drawdown.rolling(window=window, min_periods=1).min()
-
-    portfolio_drawdown = Daily_Drawdown.mean(axis=1)
-    portfolio_mdd = MDD.mean(axis=1)
-
-    fig, ax = plt.subplots(figsize=(14, 8))
-
-    # Plotting the average portfolio performance
-    ax.plot(portfolio_drawdown, color='red', alpha=0.6, label='Portfolio Daily Drawdown')
-    ax.plot(portfolio_mdd, color='blue', linestyle='--', label='Portfolio Max Drawdown')
-
-    ax.set_title('Portfolio Drawdown Analysis')
-    ax.set_xlabel('Date')
-    ax.set_ylabel('Drawdown (%)')
-    ax.legend()
-    ax.grid(True, linestyle='--', alpha=0.5)
-
-    plt.tight_layout()
-    plt.show()
     
 

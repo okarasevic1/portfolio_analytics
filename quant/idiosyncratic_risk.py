@@ -6,7 +6,11 @@ from sklearn.model_selection import train_test_split
 import duckdb
 from database.queries import PortfolioQueries
 import matplotlib.pyplot as plt
+from pathlib import Path
 
+
+BASE_DIR = Path(__file__).resolve().parents[1]
+OUTPUT_DIR = (BASE_DIR / 'imgs' / 'reports')
 
 class IdiosyncraticRisk:
 
@@ -52,6 +56,7 @@ class IdiosyncraticRisk:
             array_idiosyncratic_risk.append(ticker_idiosyncratic_risk)
 
         risk_df = pd.DataFrame({'Ticker':tickers, 'risk': array_idiosyncratic_risk})
+        risk_df.to_csv(OUTPUT_DIR / 'idiosyncratic_risk.csv', sep=',', header=True, index=True)
 
         return risk_df
 
@@ -70,6 +75,5 @@ class IdiosyncraticRisk:
         plt.legend()
         plt.title('Idiosyncratic Risk')
         plt.tight_layout()
-        plt.show()
 
 

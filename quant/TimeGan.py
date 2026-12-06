@@ -7,6 +7,11 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 
 
+BASE_DIR = Path(__file__).resolve().parents[1]
+DEFAULT_MODEL = (
+    BASE_DIR / 'models' / 'chronos-2-finetuned' / 'finetuned-ckpt'
+)
+
 class TimeGan:
 
     def __init__(self, context_length:int, prediction_length:int, data_frame:pd.DataFrame):
@@ -54,11 +59,9 @@ class TimeGan:
 
     def _model_initialization(self):
 
-        model_path = Path('/Users/okarasevic1/Documents/PortfolioAnalyzer/models/chronos-2-finetuned/finetuned-ckpt')
-
-        if model_path.exists():
+        if DEFAULT_MODEL.exists():
             # Load fine-tuned models 
-            finetuned_mdl = Chronos2Pipeline.from_pretrained(model_path, device_map=self.device)
+            finetuned_mdl = Chronos2Pipeline.from_pretrained(DEFAULT_MODEL, device_map=self.device)
             return finetuned_mdl
         
         else:
@@ -84,7 +87,7 @@ class TimeGan:
             trained_model = self.fine_tuning(
                 train_inputs=train_inputs,
                 val_inputs=val_inputs,
-                save_path=model_path.strip('models/chronos-2-finetuned/'),
+                save_path=DEFAULT_MODEL.parent,
             )
 
             return trained_model
@@ -225,4 +228,9 @@ class TimeGan:
         plt.ylabel('Prices')
 
         plt.tight_layout()
-        plt.savefig('./imgs/forecast.png')
+
+        OUTPUT_DIR = (
+            BASE_DIR / 'imgs' / 'reports'
+        )
+        plt.savefig(OUTPUT_DIR / 'forecast.png')
+        plt.close(figure)

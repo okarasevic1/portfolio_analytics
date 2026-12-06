@@ -23,7 +23,7 @@ class IBKR:
 
     def connect(self):
         try:
-            self.ib.connect('127.0.0.1', port=self.port, clientId=21)
+            self.ib.connect('127.0.0.1', port=self.port, clientId=5, readonly=True)
             self.ib.sleep(1)
         except ConnectionError as e:
             raise ConnectionError('Open TWS or check connection with server')
@@ -32,7 +32,7 @@ class IBKR:
     def fetchContract(self, isin_conid:str, currency:str, id_type:str) -> Contract:
 
         contract = Contract(
-            conId=isin_conid, secType='STK', exchange='SMART', currency=currency
+            conId=int(isin_conid), secType='STK', exchange='SMART', currency=currency
         ) if id_type == 'conid' \
         else Contract(
             secType='STK', secIdType='ISIN', secId=isin_conid,
@@ -55,7 +55,7 @@ class IBKR:
         start_date = self.start_date
         available_d = self.ib.reqHeadTimeStamp(contract, whatToShow='TRADES', useRTH=False, formatDate=1)
 
-        if start_date < available_d:
+        if start_date.date() < available_d.date():
             # update inteval and return with function, get only bussiness days
             start_date = available_d
 
@@ -86,11 +86,11 @@ class IBKR:
             )
             self.ib.sleep(0.2)
 
-            if c_start_date > self.start_date:
+            if c_start_date.date() > self.start_date.date():
                 # update inteval and return with function, get only bussiness days
                 end_date_iter = c_start_date + timedelta(365)
 
-            intrv = (self.end_date - c_start_date).days
+            intrv = (self.end_date.date() - c_start_date.date()).days
             num_iter = int(np.ceil(intrv / 365))
 
             contract_history_df = pd.DataFrame()
@@ -98,7 +98,7 @@ class IBKR:
             # break downloads into parts 
             for n in range(num_iter):
 
-                if end_date_iter > self.end_date:
+                if end_date_iter.date() > self.end_date.date():
                     end_date_iter = self.end_date
 
                 new_end_d = datetime.strftime(end_date_iter, '%Y-%m-%d')
@@ -116,7 +116,7 @@ class IBKR:
                 self.ib.sleep(0.5)
 
                 iter_history_df = util.df(bars)
-                contract_history_df = pd.concat([contract_history_df, iter_history_df], ignore_index=True)
+                contract_history_df = pd.concat([contract_history_df, iter_history_df.to_pandas()], ignore_index=True)
                 print(f'{n}: Prices for {end_date_iter} have been fetched')
                 end_date_iter = end_date_iter + timedelta(365)
 
@@ -154,8 +154,6 @@ class IBKR:
 
         return prep_prices_df
         
-
-
 
 
     def ibkr_date_format(self, date:str):

@@ -3,7 +3,11 @@ import numpy as np
 import duckdb
 from database.queries import PortfolioQueries
 import matplotlib.pyplot as plt
+from pathlib import Path
 
+
+BASE_DIR = Path(__file__).resolve().parents[1]
+OUTPUT_DIR = (BASE_DIR / 'imgs' / 'reports')
 
 class Metrics: 
 
@@ -21,23 +25,27 @@ class Metrics:
 
         # Sharpe Ratio: mean - risk_free / std * √12
         sharpes_df = (grouped_mean / grouped_std) * np.sqrt(12)
+        sharpes_df.to_csv(OUTPUT_DIR / 'sharpe_ratio.csv', sep=',', header=True, index=True)
+
         return sharpes_df
 
 
     def calculate_sortino_ratio(self, rf_rate=0.0):
     
-            # get the the last 365-calendar days and resample data from daily into monthly
-            mnth_ret_df = self.con.sql(self.queries.resample_to_mnth).to_df()
-    
-            grouped_mean = mnth_ret_df.groupby(['Ticker'])['mnth_ret'].mean()
+        # get the the last 365-calendar days and resample data from daily into monthly
+        mnth_ret_df = self.con.sql(self.queries.resample_to_mnth).to_df()
 
-            # calculate variance, where return is smaller than risk-free rate
-            grouped_std = mnth_ret_df.where(mnth_ret_df['mnth_ret'] < rf_rate)
-            grouped_std = grouped_std.groupby(['Ticker'])['mnth_ret'].std(skipna=True)
-    
-            # Sharpe Ratio: mean - risk_free / std * √12
-            sortino_df = (grouped_mean / grouped_std) * np.sqrt(12)
-            return sortino_df
+        grouped_mean = mnth_ret_df.groupby(['Ticker'])['mnth_ret'].mean()
+
+        # calculate variance, where return is smaller than risk-free rate
+        grouped_std = mnth_ret_df.where(mnth_ret_df['mnth_ret'] < rf_rate)
+        grouped_std = grouped_std.groupby(['Ticker'])['mnth_ret'].std(skipna=True)
+
+        # Sortion Ratio: mean - risk_free / std * √12
+        sortino_df = (grouped_mean / grouped_std) * np.sqrt(12)
+        sortino_df.to_csv(OUTPUT_DIR / 'sortinoratio.csv', sep=',', header=True, index=True)
+
+        return sortino_df
 
 
     def plot_top5(self, df:pd.DataFrame, by=''):
@@ -56,4 +64,3 @@ class Metrics:
         plt.legend()
         plt.title(f'{by}: most active')
         plt.tight_layout()
-        plt.show()

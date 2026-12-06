@@ -1,8 +1,9 @@
-import pandas as pd
 import numpy as np
-import duckdb
 import matplotlib.pyplot as plt
+from pathlib import Path
 
+BASE_DIR = Path(__file__).resolve().parents[1]
+OUTPUT_DIR = (BASE_DIR / 'imgs' / 'reports')
 
 class MonteCarlo:
     '''
@@ -71,14 +72,17 @@ class MonteCarlo:
         figure = plt.figure(figsize=(14,10))
 
         for col in range(n_cols):
-            plt.plot(x_axis, sim_matrix[:, col], alpha=0.15, color='red', lw=0.7)
+            plt.plot(x_axis, sim_matrix[:, col], alpha=0.15, lw=0.7)
 
         plt.legend()
         plt.title('Mone Carlo Simulated Pathes')
         plt.xlabel('Time (t)')
         plt.xlabel('Price')
         plt.tight_layout()
-        plt.show()
+
+        figure.savefig(OUTPUT_DIR / 'monte_carlo.png')
+        figure.clear()
+        plt.close()
 
 
     def empirical_quantiles(self, sim_matrix:np.ndarray):
@@ -97,12 +101,4 @@ class MonteCarlo:
             q50th[t] = np.quantile(sim_matrix[t], q=0.5)
             q75th[t] = np.quantile(sim_matrix[t], q=0.75)
             q95th[t] = np.quantile(sim_matrix[t], q=0.95)
-
-
-
-if __name__ == '__main__':
-
-    mc = MonteCarlo(100, 0.12, 0.45, n_pathes=2000)
-    mc_matrix = mc.monte_carlo_simulation()
-    mc.visualize_pathes(mc_matrix)
 

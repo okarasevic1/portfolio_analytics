@@ -265,13 +265,16 @@ class IBKRTransactions:
         try: 
 
             # select all transactions from table and then extract the last date
-            last_date = self.con.sql('''
-                SELECT last(tradeDate)::DATE as last_date FROM ibkr_transactions
-            ''').to_df()['last_date'].iloc[0]
+            last_date = self.con.table('ibkr_transactions')\
+                .select('tradeDate').order('tradeDate DESC')\
+                .fetchone()[0]
 
-            last_date = datetime.strftime(last_date, '%Y%m%d')
+            last_date = last_date.replace('-', '')
+
+            # last_date = datetime.strftime(last_date, '%Y%m%d')
+            last_date = '20260601'
             # end_date = datetime.today() - timedelta(2)
-            end_date = datetime(2026, 1, 1)
+            end_date = datetime(2026, 11, 30)
             end_date = datetime.strftime(end_date, '%Y%m%d')
 
             # add sleep function to avoid IBKR-Limitation in case of quick requests

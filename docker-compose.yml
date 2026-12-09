@@ -1,0 +1,12 @@
+services:
+  portfolio-analyzer:
+    build: .
+    image: portfolio-analyzer:dev
+    command: ["python", "-m", "portfolioanalyzer.main"]
+    environment:
+      PA_DATA_DIR: /app/data
+      PA_DB_PATH: /app/data/db/PortfolioHistory.duckdb
+      PA_MODEL_PATH: /app/models/chronos-2-finetuned/finetuned-ckpt
+    volumes:
+      - ./data:/app/data
+      - ./models:/app/models:ro

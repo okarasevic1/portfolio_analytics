@@ -1,0 +1,38 @@
+# Git & VCS
+.git/
+.gitignore
+.gitattributes
+
+# Python caches, environments & build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+build/
+dist/
+.eggs/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+venv/
+env/
+*.ipynb_checkpoints/
+
+# Local data, databases, exports & generated outputs (mounted via volumes)
+data/
+*.duckdb
+*.duckdb.wal
+*.parquet
+*.csv
+imgs/
+
+# Large model weights (mount via volume instead of baking into the image)
+models/
+
+# Secrets & OS junk
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db

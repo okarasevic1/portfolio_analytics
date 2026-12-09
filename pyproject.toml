@@ -16,6 +16,7 @@ dependencies = [
     "numpy==2.5.5",
     "pandas==3.1.2",
     "pip>=26.3",
+    "pipreqs>=0.6.0",
     "polars>=2.2.0",
     "pyarrow>=26.0.1",
     "python-dotenv==1.2.4",
@@ -33,4 +34,10 @@ requires = ["uv_build>=0.13.10,<0.14.0"]
 build-backend = "uv_build"
 
 [tool.setuptools.packages.find]
-include = ["prices*", "database*", "process_data*"]
+where = ["src", "."]
+include = ["portfolioanalyzer*","process_data*"]
+exclude = ["tests*", "data*", "imgs*", "models*"]
+
+# [tool.setuptools.package-data]
+# # Only for small static files inside packages (templates, configs, schemas)
+# portfolioanalyzer = ["config/*.json", "*.sql"]
